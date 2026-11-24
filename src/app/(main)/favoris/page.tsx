@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { requireAuthenticatedUser } from '@/lib/auth/session';
-import { serializePropertyCard } from '@/lib/domain/properties';
+import {
+    PROPERTY_CARD_SELECT,
+    serializePropertyCard,
+} from '@/lib/domain/properties';
 import { prisma } from '@/lib/prisma';
 import { FavoritesClient } from './favorites-client';
 
@@ -21,17 +24,9 @@ export default async function FavoritesPage() {
                 owner: { is: { suspendedAt: null } },
             },
         },
-        include: {
+        select: {
             property: {
-                include: {
-                    city: { include: { country: true } },
-                    propertyType: true,
-                    images: {
-                        where: { processedAt: { not: null } },
-                        orderBy: { position: 'asc' },
-                        take: 1,
-                    },
-                },
+                select: PROPERTY_CARD_SELECT,
             },
         },
         orderBy: { createdAt: 'desc' },

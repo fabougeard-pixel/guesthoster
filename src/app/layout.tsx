@@ -5,10 +5,8 @@ import { GoogleAnalytics } from '@/components/google-analytics';
 import { AppStateProvider } from '@/components/providers';
 import { SiteSupportChatWidget } from '@/components/chat/site-support-chat-widget';
 import { getCurrentUser } from '@/lib/auth/session';
-import {
-    DEFAULT_PLATFORM_SEO_SETTINGS,
-    getPlatformSeoSettings,
-} from '@/lib/domain/platform-settings';
+import { getCachedPlatformSeoSettings } from '@/lib/cache';
+import { DEFAULT_PLATFORM_SEO_SETTINGS } from '@/lib/domain/platform-settings';
 import { env } from '@/lib/env';
 import { prisma } from '@/lib/prisma';
 import './globals.css';
@@ -25,7 +23,7 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
     let seo = DEFAULT_PLATFORM_SEO_SETTINGS;
     try {
-        seo = await getPlatformSeoSettings();
+        seo = await getCachedPlatformSeoSettings();
     } catch {
         // Fallback default
     }
@@ -113,7 +111,7 @@ export default async function RootLayout({
     try {
         const [currentUser, seoSettings] = await Promise.all([
             getCurrentUser(),
-            getPlatformSeoSettings(),
+            getCachedPlatformSeoSettings(),
         ]);
         user = currentUser;
         seo = seoSettings;

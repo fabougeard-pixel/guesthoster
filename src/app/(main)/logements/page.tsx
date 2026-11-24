@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
+import { getCachedCatalogFilterOptions } from '@/lib/cache';
 import { PROPERTY_SORT_OPTIONS } from '@/lib/domain/enums';
 import {
     parseSearchFilters,
     searchPublishedProperties,
 } from '@/lib/domain/properties';
-import { prisma } from '@/lib/prisma';
 import { CatalogClient } from './catalog-client';
 
 export const dynamic = 'force-dynamic';
@@ -44,22 +44,9 @@ export default async function PropertiesPage({
     const rawPage = Array.isArray(sp.page) ? sp.page[0] : sp.page;
     const page = rawPage && /^\d+$/.test(rawPage) ? Number.parseInt(rawPage, 10) : 1;
 
-    const [{ properties, total }, types, amenities, cities] = await Promise.all([
+    const [{ properties, total }, filterOptions] = await Promise.all([
         searchPublishedProperties(filters, page, 12),
-        prisma.propertyType.findMany({
-            where: { isActive: true },
-            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-            select: { slug: true, name: true },
-        }),
-        prisma.amenity.findMany({
-            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-            select: { slug: true, name: true },
-        }),
-        prisma.city.findMany({
-            where: { isActive: true },
-            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-            select: { name: true },
-        }),
+        getCachedCatalogFilterOptions(),
     ]);
 
     const cityLabel = filters.destination
@@ -81,10 +68,10 @@ export default async function PropertiesPage({
             filters={filters}
             heading={heading}
             options={{
-                types: types.map((t) => ({ value: t.slug, label: t.name })),
+                types: filterOptions.types,
                 sorts: PROPERTY_SORT_OPTIONS,
-                amenities,
-                destinations: cities.map((c) => c.name),
+                amenities: filterOptions.amenities,
+                destinations: filterOptions.destinations,
             }}
         />
     );

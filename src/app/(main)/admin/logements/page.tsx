@@ -50,26 +50,26 @@ export default async function AdminPropertiesPage({
         ...(status ? { status } : {}),
         ...(search
             ? {
-                  OR: [
-                      { title: { contains: search, mode: 'insensitive' } },
-                      { slug: { contains: search, mode: 'insensitive' } },
-                      {
-                          city: {
-                              name: { contains: search, mode: 'insensitive' },
-                          },
-                      },
-                      {
-                          owner: {
-                              name: { contains: search, mode: 'insensitive' },
-                          },
-                      },
-                      {
-                          owner: {
-                              email: { contains: search, mode: 'insensitive' },
-                          },
-                      },
-                  ],
-              }
+                OR: [
+                    { title: { contains: search, mode: 'insensitive' } },
+                    { slug: { contains: search, mode: 'insensitive' } },
+                    {
+                        city: {
+                            name: { contains: search, mode: 'insensitive' },
+                        },
+                    },
+                    {
+                        owner: {
+                            name: { contains: search, mode: 'insensitive' },
+                        },
+                    },
+                    {
+                        owner: {
+                            email: { contains: search, mode: 'insensitive' },
+                        },
+                    },
+                ],
+            }
             : {}),
     };
 
@@ -81,7 +81,19 @@ export default async function AdminPropertiesPage({
         prisma.property.count({ where }),
         prisma.property.findMany({
             where,
-            include: {
+            select: {
+                id: true,
+                slug: true,
+                title: true,
+                status: true,
+                bookingMode: true,
+                rentalDuration: true,
+                furnishingType: true,
+                pricePerNight: true,
+                monthlyRent: true,
+                rejectionReason: true,
+                submittedAt: true,
+                publishedAt: true,
                 propertyType: { select: { name: true } },
                 city: { select: { name: true } },
                 owner: {
@@ -146,10 +158,10 @@ export default async function AdminPropertiesPage({
             booking_mode: BOOKING_MODE_LABELS[bookingMode] ?? row.bookingMode,
             cover_url: cover
                 ? resolveThumbnailUrl(
-                      cover.thumbnailPath,
-                      cover.path,
-                      cover.cloudinaryPublicId,
-                  )
+                    cover.thumbnailPath,
+                    cover.path,
+                    cover.cloudinaryPublicId,
+                )
                 : null,
             city: row.city?.name ?? null,
             price_per_night: row.pricePerNight,

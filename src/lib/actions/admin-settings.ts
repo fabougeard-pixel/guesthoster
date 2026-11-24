@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import type { ActionResult } from '@/lib/actions/types';
 import { resolveAdminAccess } from '@/lib/auth/session';
+import { CACHE_TAGS, invalidateCacheTag } from '@/lib/cache';
 import {
     PAYMENT_SETTINGS_KEY,
     SEO_SETTINGS_KEY,
@@ -56,6 +57,7 @@ export async function updatePlatformRentalSettingsAction(
         },
     });
 
+    invalidateCacheTag(CACHE_TAGS.rentalSettings);
     revalidatePath('/admin');
     revalidatePath('/admin/parametres');
     revalidatePath('/logements');
@@ -116,6 +118,7 @@ export async function updatePlatformPaymentSettingsAction(
         update: { value },
     });
 
+    invalidateCacheTag(CACHE_TAGS.paymentSettings);
     revalidatePath('/admin/paiements');
     revalidatePath('/logements', 'layout');
     revalidatePath('/reservations', 'layout');
@@ -183,6 +186,7 @@ export async function updatePlatformSeoSettingsAction(
         update: { value },
     });
 
+    invalidateCacheTag(CACHE_TAGS.seoSettings);
     revalidatePath('/admin/seo');
     revalidatePath('/', 'layout');
     revalidatePath('/logements', 'layout');

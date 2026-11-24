@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { hashPassword } from '@/lib/auth/password';
 import { getFreshSessionUser, isAdmin } from '@/lib/auth/session';
+import { CACHE_TAGS, invalidateCacheTag } from '@/lib/cache';
 import {
     AMENITY_CATEGORIES,
     canPropertyTransitionTo,
@@ -68,6 +69,7 @@ export async function publishPropertyAction(
 
     await notifyPropertyPublished(property.id);
 
+    invalidateCacheTag(CACHE_TAGS.homepageData);
     revalidatePath('/admin/logements');
     revalidatePath(`/logements/${property.slug}`);
     return {
@@ -123,6 +125,7 @@ export async function rejectPropertyAction(input: {
 
     await notifyPropertyRejected(property.id, wasPublished);
 
+    invalidateCacheTag(CACHE_TAGS.homepageData);
     revalidatePath('/admin/logements');
     revalidatePath(`/logements/${property.slug}`);
     return {
@@ -376,6 +379,9 @@ export async function saveCityAction(input: {
         await prisma.city.create({ data });
     }
 
+    invalidateCacheTag(CACHE_TAGS.destinations);
+    invalidateCacheTag(CACHE_TAGS.catalogFilters);
+    invalidateCacheTag(CACHE_TAGS.homepageData);
     revalidatePath('/admin/villes');
     return {
         ok: true,
@@ -405,6 +411,9 @@ export async function deleteCityAction(id: number): Promise<ActionResult> {
     }
 
     await prisma.city.delete({ where: { id } });
+    invalidateCacheTag(CACHE_TAGS.destinations);
+    invalidateCacheTag(CACHE_TAGS.catalogFilters);
+    invalidateCacheTag(CACHE_TAGS.homepageData);
     revalidatePath('/admin/villes');
     return { ok: true, toast: { type: 'success', message: 'Ville supprimée.' } };
 }
@@ -451,6 +460,7 @@ export async function saveAmenityAction(input: {
         await prisma.amenity.create({ data: { ...data, slug } });
     }
 
+    invalidateCacheTag(CACHE_TAGS.catalogFilters);
     revalidatePath('/admin/equipements');
     return {
         ok: true,
@@ -479,6 +489,7 @@ export async function deleteAmenityAction(id: number): Promise<ActionResult> {
     }
 
     await prisma.amenity.delete({ where: { id } });
+    invalidateCacheTag(CACHE_TAGS.catalogFilters);
     revalidatePath('/admin/equipements');
     return {
         ok: true,
@@ -533,6 +544,8 @@ export async function savePropertyTypeAction(input: {
         await prisma.propertyType.create({ data: { ...data, slug } });
     }
 
+    invalidateCacheTag(CACHE_TAGS.catalogFilters);
+    invalidateCacheTag(CACHE_TAGS.homepageData);
     revalidatePath('/admin/types-de-logement');
     return {
         ok: true,
@@ -566,6 +579,8 @@ export async function deletePropertyTypeAction(
     }
 
     await prisma.propertyType.delete({ where: { id } });
+    invalidateCacheTag(CACHE_TAGS.catalogFilters);
+    invalidateCacheTag(CACHE_TAGS.homepageData);
     revalidatePath('/admin/types-de-logement');
     return {
         ok: true,

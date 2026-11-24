@@ -27,12 +27,24 @@ export default async function HostDashboardPage() {
 
     const rows = await prisma.property.findMany({
         where: { userId: targetUserId },
-        include: {
+        select: {
+            id: true,
+            slug: true,
+            title: true,
+            rentalDuration: true,
+            status: true,
+            pricePerNight: true,
+            monthlyRent: true,
             city: { select: { name: true } },
             images: {
                 where: { processedAt: { not: null } },
                 orderBy: { position: 'asc' },
                 take: 1,
+                select: {
+                    thumbnailPath: true,
+                    path: true,
+                    cloudinaryPublicId: true,
+                },
             },
             bookings: {
                 where: {

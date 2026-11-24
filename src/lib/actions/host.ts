@@ -6,6 +6,7 @@ import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { hashPassword } from '@/lib/auth/password';
 import { getFreshSessionUser, isHostOrAdmin } from '@/lib/auth/session';
+import { CACHE_TAGS, invalidateCacheTag } from '@/lib/cache';
 import {
     approvePendingBooking,
     declinePendingBooking,
@@ -79,6 +80,7 @@ async function requireEditableHostProperty(slug: string) {
 }
 
 function revalidatePropertyPaths(slug: string): void {
+    invalidateCacheTag(CACHE_TAGS.homepageData);
     revalidatePath('/hote');
     revalidatePath('/admin');
     revalidatePath('/admin/logements');
@@ -112,11 +114,11 @@ async function resolvePropertyTypeForSave(input: {
             id: input.propertyTypeId,
             ...(input.existingPropertyTypeId
                 ? {
-                      OR: [
-                          { isActive: true },
-                          { id: input.existingPropertyTypeId },
-                      ],
-                  }
+                    OR: [
+                        { isActive: true },
+                        { id: input.existingPropertyTypeId },
+                    ],
+                }
                 : { isActive: true }),
         },
         select: { id: true, name: true },
@@ -532,9 +534,9 @@ export async function saveWizardPropertyAction(input: {
         }),
         uniqueAmenityIds.length > 0
             ? prisma.amenity.findMany({
-                  where: { id: { in: uniqueAmenityIds } },
-                  select: { id: true },
-              })
+                where: { id: { in: uniqueAmenityIds } },
+                select: { id: true },
+            })
             : Promise.resolve([]),
     ]);
 
@@ -1016,13 +1018,13 @@ export async function updatePropertyStepAction(input: {
             }),
             ...(validAmenities.length > 0
                 ? [
-                      prisma.amenityProperty.createMany({
-                          data: validAmenities.map((a) => ({
-                              propertyId: property.id,
-                              amenityId: a.id,
-                          })),
-                      }),
-                  ]
+                    prisma.amenityProperty.createMany({
+                        data: validAmenities.map((a) => ({
+                            propertyId: property.id,
+                            amenityId: a.id,
+                        })),
+                    }),
+                ]
                 : []),
         ]);
     } else if (input.step === 'pricing') {

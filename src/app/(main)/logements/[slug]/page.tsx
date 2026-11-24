@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth/session';
 import {
-    getPlatformPaymentSettings,
-    getPlatformRentalSettings,
-    listEnabledPaymentMethods,
-} from '@/lib/domain/platform-settings';
+    getCachedPlatformPaymentSettings,
+    getCachedPlatformRentalSettings,
+} from '@/lib/cache';
+import { listEnabledPaymentMethods } from '@/lib/domain/platform-settings';
 import { isStripeConfigured } from '@/lib/services/stripe';
 import { getPropertyDetailForViewer } from '@/lib/domain/properties';
 import { env } from '@/lib/env';
@@ -54,8 +54,8 @@ export default async function PropertyShowPage({
     const [viewer, sp, rentalSettings, paymentSettings] = await Promise.all([
         getCurrentUser(),
         searchParams,
-        getPlatformRentalSettings(),
-        getPlatformPaymentSettings(),
+        getCachedPlatformRentalSettings(),
+        getCachedPlatformPaymentSettings(),
     ]);
     const detail = await getPropertyDetailForViewer(slug, viewer);
 

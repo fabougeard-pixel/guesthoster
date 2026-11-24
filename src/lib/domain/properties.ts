@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { cache } from 'react';
 import type { Prisma } from '@prisma/client';
 import {
     AMENITY_CATEGORIES,
@@ -126,13 +127,92 @@ export function missingPropertyRequirements(input: {
     return missing;
 }
 
-type PropertyCardRecord = Prisma.PropertyGetPayload<{
-    include: {
-        city: { include: { country: true } };
-        propertyType: true;
-        images: true;
+export const PROPERTY_CARD_SELECT = {
+    id: true,
+    slug: true,
+    title: true,
+    rentalDuration: true,
+    furnishingType: true,
+    pricePerNight: true,
+    monthlyRent: true,
+    monthlyCharges: true,
+    chargesIncluded: true,
+    securityDeposit: true,
+    advanceRentMonths: true,
+    minLeaseMonths: true,
+    cleaningFee: true,
+    visitFee: true,
+    maxGuests: true,
+    bedrooms: true,
+    beds: true,
+    bathrooms: true,
+    bookingMode: true,
+    ratingAverage: true,
+    reviewsCount: true,
+    propertyType: {
+        select: {
+            name: true,
+        },
+    },
+    city: {
+        select: {
+            name: true,
+            country: {
+                select: {
+                    name: true,
+                },
+            },
+        },
+    },
+    images: {
+        where: { processedAt: { not: null } },
+        orderBy: { position: 'asc' as const },
+        take: 1,
+        select: {
+            path: true,
+            thumbnailPath: true,
+            cloudinaryPublicId: true,
+        },
+    },
+} as const;
+
+export type PropertyCardRecord = {
+    id: number;
+    slug: string;
+    title: string;
+    rentalDuration: string;
+    furnishingType?: string | null;
+    pricePerNight: number;
+    monthlyRent?: number | null;
+    monthlyCharges?: number | null;
+    chargesIncluded?: boolean | null;
+    securityDeposit?: number | null;
+    advanceRentMonths?: number | null;
+    minLeaseMonths?: number | null;
+    cleaningFee: number;
+    visitFee?: number | null;
+    maxGuests: number;
+    bedrooms: number;
+    beds: number;
+    bathrooms: number;
+    bookingMode: string;
+    ratingAverage?: Prisma.Decimal | number | null;
+    reviewsCount: number;
+    propertyType: {
+        name: string;
     };
-}>;
+    city: {
+        name: string;
+        country: {
+            name: string;
+        };
+    } | null;
+    images: {
+        path: string | null;
+        thumbnailPath: string | null;
+        cloudinaryPublicId: string | null;
+    }[];
+};
 
 export function serializePropertyCard(property: PropertyCardRecord): PropertyCard {
     const cover = property.images[0];
@@ -163,11 +243,11 @@ export function serializePropertyCard(property: PropertyCardRecord): PropertyCar
             )
             : null,
         price_per_night: property.pricePerNight,
-        monthly_rent: property.monthlyRent,
-        monthly_charges: property.monthlyCharges,
-        charges_included: property.chargesIncluded,
-        security_deposit: property.securityDeposit,
-        advance_rent_months: property.advanceRentMonths,
+        monthly_rent: property.monthlyRent ?? 0,
+        monthly_charges: property.monthlyCharges ?? 0,
+        charges_included: property.chargesIncluded ?? false,
+        security_deposit: property.securityDeposit ?? 0,
+        advance_rent_months: property.advanceRentMonths ?? 0,
         min_lease_months: property.minLeaseMonths ?? 12,
         cleaning_fee: property.cleaningFee,
         visit_fee: property.visitFee ?? 0,
@@ -488,15 +568,7 @@ export async function searchPublishedProperties(
         prisma.property.count({ where }),
         prisma.property.findMany({
             where,
-            include: {
-                city: { include: { country: true } },
-                propertyType: true,
-                images: {
-                    where: { processedAt: { not: null } },
-                    orderBy: { position: 'asc' },
-                    take: 1,
-                },
-            },
+            select: PROPERTY_CARD_SELECT,
             orderBy: buildPropertyOrderBy(filters.sort, filters.rental_duration),
             skip: (safePage - 1) * perPage,
             take: perPage,
@@ -589,247 +661,260 @@ export async function getUnavailableRanges(
     ].sort((a, b) => a.start.localeCompare(b.start));
 }
 
+const getCachedPropertyDetailForViewer = cache(
+    async (
+        slug: string,
+        viewerId: number | null,
+        viewerRole: string | null,
+    ): Promise<{
+        property: PropertyDetail;
+        unavailableRanges: DateRange[];
+        reviews: Review[];
+        seoDescription: string;
+        coverImage: string | null;
+        recordId: number;
+        ownerId: number;
+        isListed: boolean;
+    } | null> => {
+        const row = await prisma.property.findUnique({
+            where: { slug },
+            include: {
+                owner: {
+                    select: {
+                        id: true,
+                        name: true,
+                        hostType: true,
+                        accountType: true,
+                        companyName: true,
+                        companyRegistration: true,
+                        profession: true,
+                        bio: true,
+                        spokenLanguages: true,
+                        responseTime: true,
+                        responseRate: true,
+                        avatarUrl: true,
+                        createdAt: true,
+                        suspendedAt: true,
+                    },
+                },
+                city: { include: { country: true } },
+                propertyType: true,
+                images: {
+                    where: { processedAt: { not: null } },
+                    orderBy: { position: 'asc' },
+                },
+                amenities: {
+                    include: { amenity: true },
+                },
+            },
+        });
+
+        if (!row) {
+            return null;
+        }
+
+        const isListed = row.status === 'published' && row.owner.suspendedAt === null;
+        const canView =
+            isListed ||
+            (viewerId !== null && (viewerRole === 'admin' || viewerId === row.userId));
+
+        if (!canView) {
+            return null;
+        }
+
+        const [unavailableRanges, reviewRows, hostReviewRows] = await Promise.all([
+            getUnavailableRanges(row.id),
+            prisma.review.findMany({
+                where: { propertyId: row.id },
+                include: { author: { select: { name: true } } },
+                orderBy: { createdAt: 'desc' },
+                take: 6,
+            }),
+            prisma.review.findMany({
+                where: { property: { userId: row.owner.id } },
+                include: { author: { select: { name: true } } },
+                orderBy: { createdAt: 'desc' },
+                take: 12,
+            }),
+        ]);
+
+        const hostRatings = hostReviewRows.map((r) => r.rating);
+        const hostRatingAverage =
+            hostRatings.length > 0
+                ? Number(
+                    (
+                        hostRatings.reduce((sum, r) => sum + r, 0) /
+                        hostRatings.length
+                    ).toFixed(1),
+                )
+                : 5.0;
+        const hostReviewsCount = hostReviewRows.length;
+
+        const hostReviews: Review[] = hostReviewRows.map((review) => {
+            const first =
+                review.author.name.trim().split(/\s+/)[0] || review.author.name;
+            return {
+                id: review.id,
+                rating: review.rating,
+                comment: review.comment,
+                author: first,
+                created_at: review.createdAt ? review.createdAt.toISOString() : null,
+                host_reply: review.hostReply,
+                replied_at: review.repliedAt ? review.repliedAt.toISOString() : null,
+            };
+        });
+
+        const groupedAmenities = AMENITY_CATEGORIES.map((category) => {
+            const items = row.amenities
+                .map((a) => a.amenity)
+                .filter((a) => a.category === category)
+                .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+                .map((a) => ({ slug: a.slug, name: a.name }));
+
+            return {
+                category: AMENITY_CATEGORY_LABELS[category as AmenityCategory] ?? category,
+                items,
+            };
+        }).filter((group) => group.items.length > 0);
+
+        const images = row.images
+            .map((img) => {
+                const url = resolveImageUrl(img.path, img.cloudinaryPublicId);
+                return url
+                    ? {
+                        id: img.id,
+                        url,
+                        alt: img.alt ?? row.title,
+                    }
+                    : null;
+            })
+            .filter((img): img is { id: number; url: string; alt: string } => img !== null);
+
+        const status = row.status as PropertyStatus;
+        const bookingMode = row.bookingMode as BookingMode;
+        const rentalDuration: RentalDuration =
+            row.rentalDuration === 'long_term' ? 'long_term' : 'short_term';
+        const furnishingType =
+            (row.furnishingType as FurnishingType) ?? 'furnished';
+        const furnishingLabel =
+            rentalDuration === 'long_term'
+                ? FURNISHING_TYPE_LABELS[furnishingType] ?? 'Meublé'
+                : null;
+
+        const property: PropertyDetail = {
+            id: row.id,
+            slug: row.slug,
+            title: row.title,
+            description: row.description,
+            type: row.propertyType.name,
+            rental_duration: rentalDuration,
+            furnishing_type: furnishingType,
+            furnishing_label: furnishingLabel,
+            status,
+            status_label: PROPERTY_STATUS_LABELS[status] ?? status,
+            is_instant: bookingMode === 'instant',
+            booking_mode_label: BOOKING_MODE_LABELS[bookingMode] ?? bookingMode,
+            rating_average:
+                row.ratingAverage !== null ? Number(row.ratingAverage) : null,
+            reviews_count: row.reviewsCount,
+            city: row.city?.name ?? '',
+            country: row.city?.country.name ?? '',
+            address: row.address,
+            postal_code: row.postalCode,
+            location:
+                row.latitude !== null && row.longitude !== null
+                    ? { lat: Number(row.latitude), lng: Number(row.longitude) }
+                    : row.city?.latitude !== null && row.city?.latitude !== undefined && row.city?.longitude !== null && row.city?.longitude !== undefined
+                        ? { lat: Number(row.city.latitude), lng: Number(row.city.longitude) }
+                        : null,
+            max_guests: row.maxGuests,
+            bedrooms: row.bedrooms,
+            beds: row.beds,
+            bathrooms: row.bathrooms,
+            price_per_night: row.pricePerNight,
+            cleaning_fee: row.cleaningFee,
+            visit_fee: row.visitFee ?? 0,
+            min_nights: row.minNights,
+            max_nights: row.maxNights,
+            monthly_rent: row.monthlyRent,
+            security_deposit: row.securityDeposit,
+            monthly_charges: row.monthlyCharges,
+            charges_included: row.chargesIncluded,
+            advance_rent_months: row.advanceRentMonths,
+            min_lease_months: row.minLeaseMonths ?? 12,
+            check_in_time: row.checkInTime.slice(0, 5),
+            check_out_time: row.checkOutTime.slice(0, 5),
+            cancellation_days: row.cancellationDays ?? 7,
+            managed_by_admin: row.managedByAdmin ?? false,
+            images,
+            amenities: groupedAmenities,
+            host: {
+                id: row.owner.id,
+                name: row.owner.name,
+                host_type: row.owner.hostType ?? 'Hôte Standard',
+                rating: hostRatingAverage,
+                reviews_count: hostReviewsCount,
+                reviews: hostReviews,
+                member_since: row.owner.createdAt
+                    ? row.owner.createdAt.getUTCFullYear()
+                    : null,
+                member_since_formatted: row.owner.createdAt
+                    ? new Intl.DateTimeFormat('fr-FR', {
+                        month: 'long',
+                        year: 'numeric',
+                    }).format(row.owner.createdAt)
+                    : null,
+                account_type: (row.owner.accountType as 'individual' | 'company') ?? 'individual',
+                company_name: row.owner.companyName,
+                company_registration: row.owner.companyRegistration,
+                profession: row.owner.profession,
+                bio: row.owner.bio,
+                spoken_languages: row.owner.spokenLanguages ?? 'Français',
+                response_time: row.owner.responseTime ?? "dans l'heure",
+                response_rate: row.owner.responseRate ?? 100,
+                avatar_url: row.owner.avatarUrl,
+                is_professional: row.owner.accountType === 'company',
+            },
+        };
+
+        const reviews: Review[] = reviewRows.map((review) => {
+            const first = review.author.name.trim().split(/\s+/)[0] || review.author.name;
+            return {
+                id: review.id,
+                rating: review.rating,
+                comment: review.comment,
+                author: first,
+                created_at: review.createdAt ? review.createdAt.toISOString() : null,
+                host_reply: review.hostReply,
+                replied_at: review.repliedAt ? review.repliedAt.toISOString() : null,
+            };
+        });
+
+        const squished = row.description.replace(/\s+/g, ' ').trim();
+        const seoDescription =
+            squished.length > 155 ? `${squished.slice(0, 152)}...` : squished;
+
+        return {
+            property,
+            unavailableRanges,
+            reviews,
+            seoDescription,
+            coverImage: images[0]?.url ?? null,
+            recordId: row.id,
+            ownerId: row.userId,
+            isListed,
+        };
+    });
+
 export async function getPropertyDetailForViewer(
     slug: string,
     viewer: { id: number; role: string } | null,
-): Promise<{
-    property: PropertyDetail;
-    unavailableRanges: DateRange[];
-    reviews: Review[];
-    seoDescription: string;
-    coverImage: string | null;
-    recordId: number;
-    ownerId: number;
-    isListed: boolean;
-} | null> {
-    const row = await prisma.property.findUnique({
-        where: { slug },
-        include: {
-            owner: {
-                select: {
-                    id: true,
-                    name: true,
-                    hostType: true,
-                    accountType: true,
-                    companyName: true,
-                    companyRegistration: true,
-                    profession: true,
-                    bio: true,
-                    spokenLanguages: true,
-                    responseTime: true,
-                    responseRate: true,
-                    avatarUrl: true,
-                    createdAt: true,
-                    suspendedAt: true,
-                },
-            },
-            city: { include: { country: true } },
-            propertyType: true,
-            images: {
-                where: { processedAt: { not: null } },
-                orderBy: { position: 'asc' },
-            },
-            amenities: {
-                include: { amenity: true },
-            },
-        },
-    });
-
-    if (!row) {
-        return null;
-    }
-
-    const isListed = row.status === 'published' && row.owner.suspendedAt === null;
-    const canView =
-        isListed ||
-        (viewer !== null && (viewer.role === 'admin' || viewer.id === row.userId));
-
-    if (!canView) {
-        return null;
-    }
-
-    const [unavailableRanges, reviewRows, hostReviewRows] = await Promise.all([
-        getUnavailableRanges(row.id),
-        prisma.review.findMany({
-            where: { propertyId: row.id },
-            include: { author: { select: { name: true } } },
-            orderBy: { createdAt: 'desc' },
-            take: 6,
-        }),
-        prisma.review.findMany({
-            where: { property: { userId: row.owner.id } },
-            include: { author: { select: { name: true } } },
-            orderBy: { createdAt: 'desc' },
-            take: 12,
-        }),
-    ]);
-
-    const hostRatings = hostReviewRows.map((r) => r.rating);
-    const hostRatingAverage =
-        hostRatings.length > 0
-            ? Number(
-                (
-                    hostRatings.reduce((sum, r) => sum + r, 0) /
-                    hostRatings.length
-                ).toFixed(1),
-            )
-            : 5.0;
-    const hostReviewsCount = hostReviewRows.length;
-
-    const hostReviews: Review[] = hostReviewRows.map((review) => {
-        const first =
-            review.author.name.trim().split(/\s+/)[0] || review.author.name;
-        return {
-            id: review.id,
-            rating: review.rating,
-            comment: review.comment,
-            author: first,
-            created_at: review.createdAt ? review.createdAt.toISOString() : null,
-            host_reply: review.hostReply,
-            replied_at: review.repliedAt ? review.repliedAt.toISOString() : null,
-        };
-    });
-
-    const groupedAmenities = AMENITY_CATEGORIES.map((category) => {
-        const items = row.amenities
-            .map((a) => a.amenity)
-            .filter((a) => a.category === category)
-            .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
-            .map((a) => ({ slug: a.slug, name: a.name }));
-
-        return {
-            category: AMENITY_CATEGORY_LABELS[category as AmenityCategory] ?? category,
-            items,
-        };
-    }).filter((group) => group.items.length > 0);
-
-    const images = row.images
-        .map((img) => {
-            const url = resolveImageUrl(img.path, img.cloudinaryPublicId);
-            return url
-                ? {
-                    id: img.id,
-                    url,
-                    alt: img.alt ?? row.title,
-                }
-                : null;
-        })
-        .filter((img): img is { id: number; url: string; alt: string } => img !== null);
-
-    const status = row.status as PropertyStatus;
-    const bookingMode = row.bookingMode as BookingMode;
-    const rentalDuration: RentalDuration =
-        row.rentalDuration === 'long_term' ? 'long_term' : 'short_term';
-    const furnishingType =
-        (row.furnishingType as FurnishingType) ?? 'furnished';
-    const furnishingLabel =
-        rentalDuration === 'long_term'
-            ? FURNISHING_TYPE_LABELS[furnishingType] ?? 'Meublé'
-            : null;
-
-    const property: PropertyDetail = {
-        id: row.id,
-        slug: row.slug,
-        title: row.title,
-        description: row.description,
-        type: row.propertyType.name,
-        rental_duration: rentalDuration,
-        furnishing_type: furnishingType,
-        furnishing_label: furnishingLabel,
-        status,
-        status_label: PROPERTY_STATUS_LABELS[status] ?? status,
-        is_instant: bookingMode === 'instant',
-        booking_mode_label: BOOKING_MODE_LABELS[bookingMode] ?? bookingMode,
-        rating_average:
-            row.ratingAverage !== null ? Number(row.ratingAverage) : null,
-        reviews_count: row.reviewsCount,
-        city: row.city?.name ?? '',
-        country: row.city?.country.name ?? '',
-        address: row.address,
-        postal_code: row.postalCode,
-        location:
-            row.latitude !== null && row.longitude !== null
-                ? { lat: Number(row.latitude), lng: Number(row.longitude) }
-                : row.city?.latitude !== null && row.city?.latitude !== undefined && row.city?.longitude !== null && row.city?.longitude !== undefined
-                    ? { lat: Number(row.city.latitude), lng: Number(row.city.longitude) }
-                    : null,
-        max_guests: row.maxGuests,
-        bedrooms: row.bedrooms,
-        beds: row.beds,
-        bathrooms: row.bathrooms,
-        price_per_night: row.pricePerNight,
-        cleaning_fee: row.cleaningFee,
-        visit_fee: row.visitFee ?? 0,
-        min_nights: row.minNights,
-        max_nights: row.maxNights,
-        monthly_rent: row.monthlyRent,
-        security_deposit: row.securityDeposit,
-        monthly_charges: row.monthlyCharges,
-        charges_included: row.chargesIncluded,
-        advance_rent_months: row.advanceRentMonths,
-        min_lease_months: row.minLeaseMonths ?? 12,
-        check_in_time: row.checkInTime.slice(0, 5),
-        check_out_time: row.checkOutTime.slice(0, 5),
-        cancellation_days: row.cancellationDays ?? 7,
-        managed_by_admin: row.managedByAdmin ?? false,
-        images,
-        amenities: groupedAmenities,
-        host: {
-            id: row.owner.id,
-            name: row.owner.name,
-            host_type: row.owner.hostType ?? 'Hôte Standard',
-            rating: hostRatingAverage,
-            reviews_count: hostReviewsCount,
-            reviews: hostReviews,
-            member_since: row.owner.createdAt
-                ? row.owner.createdAt.getUTCFullYear()
-                : null,
-            member_since_formatted: row.owner.createdAt
-                ? new Intl.DateTimeFormat('fr-FR', {
-                    month: 'long',
-                    year: 'numeric',
-                }).format(row.owner.createdAt)
-                : null,
-            account_type: (row.owner.accountType as 'individual' | 'company') ?? 'individual',
-            company_name: row.owner.companyName,
-            company_registration: row.owner.companyRegistration,
-            profession: row.owner.profession,
-            bio: row.owner.bio,
-            spoken_languages: row.owner.spokenLanguages ?? 'Français',
-            response_time: row.owner.responseTime ?? "dans l'heure",
-            response_rate: row.owner.responseRate ?? 100,
-            avatar_url: row.owner.avatarUrl,
-            is_professional: row.owner.accountType === 'company',
-        },
-    };
-
-    const reviews: Review[] = reviewRows.map((review) => {
-        const first = review.author.name.trim().split(/\s+/)[0] || review.author.name;
-        return {
-            id: review.id,
-            rating: review.rating,
-            comment: review.comment,
-            author: first,
-            created_at: review.createdAt ? review.createdAt.toISOString() : null,
-            host_reply: review.hostReply,
-            replied_at: review.repliedAt ? review.repliedAt.toISOString() : null,
-        };
-    });
-
-    const squished = row.description.replace(/\s+/g, ' ').trim();
-    const seoDescription =
-        squished.length > 155 ? `${squished.slice(0, 152)}...` : squished;
-
-    return {
-        property,
-        unavailableRanges,
-        reviews,
-        seoDescription,
-        coverImage: images[0]?.url ?? null,
-        recordId: row.id,
-        ownerId: row.userId,
-        isListed,
-    };
+) {
+    return getCachedPropertyDetailForViewer(
+        slug,
+        viewer?.id ?? null,
+        viewer?.role ?? null,
+    );
 }
 
 export async function getHostFormOptions(): Promise<HostFormOptions> {

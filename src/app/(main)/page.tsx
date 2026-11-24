@@ -4,9 +4,8 @@ import { buttonClasses } from '@/components/button';
 import { Badge, Card, Container } from '@/components/card';
 import { HeroSlider } from '@/components/hero-slider';
 import { PropertyCard } from '@/components/property-card';
-import { serializePropertyCard } from '@/lib/domain/properties';
+import { getCachedHomepageData } from '@/lib/cache';
 import { plural } from '@/lib/format';
-import { prisma } from '@/lib/prisma';
 import type { PropertyCard as PropertyCardData } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -210,103 +209,15 @@ function ShowcaseSection({
     );
 }
 
-const publishedWhere = {
-    status: 'published',
-    owner: { is: { suspendedAt: null } },
-} as const;
-
-const publishedInclude = {
-    city: { include: { country: true } },
-    propertyType: true,
-    images: {
-        where: { processedAt: { not: null } },
-        orderBy: { position: 'asc' as const },
-        take: 1,
-    },
-};
-
 export default async function HomePage() {
-    let activeCities;
-    let shortTermRows;
-    let longTermRows;
-    let chaletRows;
-    let latestRows;
-
-    try {
-        [activeCities, shortTermRows, longTermRows, chaletRows, latestRows] =
-            await Promise.all([
-                prisma.city.findMany({
-                    where: { isActive: true },
-                    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-                    include: {
-                        country: { select: { name: true } },
-                        properties: {
-                            where: publishedWhere,
-                            select: { id: true },
-                        },
-                    },
-                }),
-                prisma.property.findMany({
-                    where: {
-                        ...publishedWhere,
-                        rentalDuration: 'short_term',
-                    },
-                    include: publishedInclude,
-                    orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-                    take: 4,
-                }),
-                prisma.property.findMany({
-                    where: {
-                        ...publishedWhere,
-                        rentalDuration: 'long_term',
-                    },
-                    include: publishedInclude,
-                    orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-                    take: 4,
-                }),
-                prisma.property.findMany({
-                    where: {
-                        ...publishedWhere,
-                        propertyType: { is: { slug: 'chalet' } },
-                    },
-                    include: publishedInclude,
-                    orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-                    take: 4,
-                }),
-                prisma.property.findMany({
-                    where: publishedWhere,
-                    include: publishedInclude,
-                    orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-                    take: 8,
-                }),
-            ]);
-    } catch (error) {
-        console.error('[HomePage] Database query failed:', error);
-        throw error;
-    }
-
-    const destinations = activeCities.map((city) => city.name);
-    const featuredCities = activeCities
-        .map((city) => ({
-            name: city.name,
-            country: city.country.name,
-            isPopular: city.isPopular,
-            sortOrder: city.sortOrder,
-            listings: city.properties.length,
-        }))
-        .sort(
-            (a, b) =>
-                b.listings - a.listings ||
-                Number(b.isPopular) - Number(a.isPopular) ||
-                a.sortOrder - b.sortOrder ||
-                a.name.localeCompare(b.name),
-        )
-        .slice(0, 8);
-
-    const shortTermProperties = shortTermRows.map(serializePropertyCard);
-    const longTermProperties = longTermRows.map(serializePropertyCard);
-    const chalets = chaletRows.map(serializePropertyCard);
-    const latestProperties = latestRows.map(serializePropertyCard);
+    const {
+        destinations,
+        featuredCities,
+        shortTermProperties,
+        longTermProperties,
+        chalets,
+        latestProperties,
+    } = await getCachedHomepageData();
 
     return (
         <>

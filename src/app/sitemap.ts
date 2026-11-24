@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getPlatformSeoSettings } from '@/lib/domain/platform-settings';
+import { getCachedPlatformSeoSettings } from '@/lib/cache';
 import { env } from '@/lib/env';
 import { prisma } from '@/lib/prisma';
 
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     let base = env.appUrl;
     try {
-        const seo = await getPlatformSeoSettings();
+        const seo = await getCachedPlatformSeoSettings();
         if (seo.canonicalBaseUrl.trim()) {
             base = seo.canonicalBaseUrl.trim().replace(/\/$/, '');
         }
