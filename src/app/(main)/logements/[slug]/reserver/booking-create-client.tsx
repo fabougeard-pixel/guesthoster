@@ -11,7 +11,7 @@ import { PriceBreakdown } from '@/components/price-breakdown';
 import { useActionFeedback } from '@/components/use-action-feedback';
 import { createBookingAction } from '@/lib/actions/bookings';
 import type { FieldErrors } from '@/lib/actions/types';
-import { formatDate, plural } from '@/lib/format';
+import { formatDate, formatPrice, plural } from '@/lib/format';
 import type { PropertyCard, User } from '@/types';
 
 export function BookingCreateClient({
@@ -350,6 +350,73 @@ export function BookingCreateClient({
                         </Alert>
                     )}
 
+                    {/* Rappel : Caution de garantie à l'entrée dans le logement */}
+                    <div className="flex flex-col gap-3.5 rounded-2xl border border-sky-200/90 bg-sky-50/70 p-4.5 dark:border-sky-900/50 dark:bg-sky-950/25">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white dark:bg-sky-500">
+                                    <svg
+                                        viewBox="0 0 20 20"
+                                        fill="currentColor"
+                                        className="size-4"
+                                        aria-hidden="true"
+                                    >
+                                        <path
+                                            fillRule="evenodd"
+                                            d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z"
+                                            clipRule="evenodd"
+                                        />
+                                    </svg>
+                                </span>
+                                <div>
+                                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                                        Caution de garantie exigée
+                                    </h3>
+                                    <p className="text-xs text-sky-800/80 dark:text-sky-300/80">
+                                        À remettre obligatoirement avant d’entrer dans le logement
+                                    </p>
+                                </div>
+                            </div>
+                            {property.security_deposit > 0 && (
+                                <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-sky-900 shadow-xs ring-1 ring-sky-200 dark:bg-zinc-900 dark:text-sky-200 dark:ring-sky-800">
+                                    {formatPrice(property.security_deposit)}
+                                </span>
+                            )}
+                        </div>
+
+                        <p className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+                            Cette caution {property.security_deposit > 0 ? `d’un montant de ${formatPrice(property.security_deposit)} ` : ''}n’est pas prélevée en ligne lors de cette réservation. Elle doit être remise à votre hôte avant la remise des clés lors de votre entrée dans les lieux, selon l’un des modes suivants au choix :
+                        </p>
+
+                        <div className="grid gap-2 text-xs sm:grid-cols-3">
+                            <div className="flex items-center gap-2.5 rounded-xl border border-sky-100 bg-white/90 p-2.5 shadow-xs dark:border-sky-900/40 dark:bg-zinc-900/70">
+                                <span className="text-base">📝</span>
+                                <div>
+                                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">Par chèque</span>
+                                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">À l’ordre de l’hôte</p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2.5 rounded-xl border border-sky-100 bg-white/90 p-2.5 shadow-xs dark:border-sky-900/40 dark:bg-zinc-900/70">
+                                <span className="text-base">🏦</span>
+                                <div>
+                                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">Par virement</span>
+                                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Avant votre arrivée</p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2.5 rounded-xl border border-sky-100 bg-white/90 p-2.5 shadow-xs dark:border-sky-900/40 dark:bg-zinc-900/70">
+                                <span className="text-base">✉️</span>
+                                <div>
+                                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">En espèces</span>
+                                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Dans une enveloppe</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            🔒 La caution vous sera intégralement restituée à votre départ sous réserve de conformité de l’état des lieux de sortie.
+                        </p>
+                    </div>
+
                     <div className="flex flex-col gap-2 rounded-xl bg-zinc-50 p-4 text-sm text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
                         {property.is_instant ? (
                             <p>
@@ -411,6 +478,17 @@ export function BookingCreateClient({
                         price={quote}
                         className="border-t border-zinc-200 pt-4 dark:border-zinc-800"
                     />
+                    {property.security_deposit > 0 && (
+                        <div className="rounded-xl border border-dashed border-sky-300/80 bg-sky-50/60 p-3 text-xs dark:border-sky-800/60 dark:bg-sky-950/20">
+                            <div className="flex items-center justify-between font-medium text-sky-950 dark:text-sky-200">
+                                <span>Caution à l’arrivée :</span>
+                                <span className="font-bold">{formatPrice(property.security_deposit)}</span>
+                            </div>
+                            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                Non débitée en ligne. À remettre à l’entrée (chèque, virement ou espèces dans une enveloppe).
+                            </p>
+                        </div>
+                    )}
                 </Card>
             </aside>
         </div>

@@ -756,6 +756,39 @@ function BookingCard({
                 </div>
             </div>
 
+            {/* Caution de garantie exigée */}
+            <div className="flex items-start gap-2.5 rounded-xl border border-sky-200/80 bg-sky-50/70 p-3 text-xs transition dark:border-sky-900/40 dark:bg-sky-950/20">
+                <svg
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-400"
+                    aria-hidden="true"
+                >
+                    <path
+                        fillRule="evenodd"
+                        d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z"
+                        clipRule="evenodd"
+                    />
+                </svg>
+                <div className="flex flex-1 flex-col">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                            Caution de garantie exigée
+                        </span>
+                        {property.security_deposit > 0 && (
+                            <span className="rounded-md bg-sky-100 px-1.5 py-0.5 font-bold text-sky-800 dark:bg-sky-900/60 dark:text-sky-200">
+                                {formatPrice(property.security_deposit)}
+                            </span>
+                        )}
+                    </div>
+                    <span className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                        {property.security_deposit > 0
+                            ? `Une caution de ${formatPrice(property.security_deposit)} est demandée. Cette caution n’est pas débitée en ligne aujourd'hui : elle doit être versée obligatoirement à votre entrée dans le logement (avant la remise des clés) et vous sera restituée après l’état des lieux de sortie.`
+                            : "Une caution de garantie est demandée. Cette caution n’est pas débitée en ligne aujourd'hui : elle doit être versée obligatoirement à votre entrée dans le logement (avant la remise des clés) et vous sera restituée après l’état des lieux de sortie."}
+                    </span>
+                </div>
+            </div>
+
             {/* Bouton d'action */}
             {nights > 0 && stay.checkIn && stay.checkOut ? (
                 <Link
