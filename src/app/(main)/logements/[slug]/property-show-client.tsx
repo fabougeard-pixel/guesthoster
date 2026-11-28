@@ -269,6 +269,8 @@ function Gallery({ property }: { property: PropertyDetail }) {
                                             <img
                                                 src={img.url}
                                                 alt={img.alt}
+                                                loading="lazy"
+                                                decoding="async"
                                                 className="size-full object-cover"
                                             />
                                         </button>

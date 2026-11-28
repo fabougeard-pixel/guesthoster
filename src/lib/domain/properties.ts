@@ -40,7 +40,7 @@ import type {
 } from '@/types';
 
 export const MIN_PHOTOS = 3;
-export const MAX_PHOTOS = 20;
+export const MAX_PHOTOS = 50;
 
 export class DomainError extends Error {
     constructor(
