@@ -76,6 +76,7 @@ export function AdminBookingsClient({ bookings, filters }: Props) {
                     'Séjour',
                     'Montant',
                     'Statut & Règlements',
+                    'Action',
                 ]}
                 empty={
                     bookings.data.length === 0
@@ -87,7 +88,7 @@ export function AdminBookingsClient({ bookings, filters }: Props) {
                     <tr key={booking.reference}>
                         <td className="px-4 py-3 whitespace-nowrap">
                             <Link
-                                href={`/reservations/${booking.reference}`}
+                                href={`/admin/reservations/${booking.reference}`}
                                 className="font-mono text-xs font-semibold text-primary-700 hover:underline dark:text-primary-400"
                             >
                                 {booking.reference}
@@ -97,9 +98,12 @@ export function AdminBookingsClient({ bookings, filters }: Props) {
                             </p>
                         </td>
                         <td className="px-4 py-3">
-                            <p className="font-medium text-zinc-900 dark:text-zinc-100">
+                            <Link
+                                href={`/admin/reservations/${booking.reference}`}
+                                className="font-medium text-zinc-900 hover:text-primary-600 hover:underline dark:text-zinc-100 dark:hover:text-primary-400"
+                            >
                                 {booking.property}
-                            </p>
+                            </Link>
                             <p className="text-xs text-zinc-500 dark:text-zinc-400">
                                 Hôte : {booking.host}
                             </p>
@@ -171,6 +175,14 @@ export function AdminBookingsClient({ bookings, filters }: Props) {
                                         </a>
                                     )}
                             </div>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-right">
+                            <Link
+                                href={`/admin/reservations/${booking.reference}`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 shadow-xs transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                            >
+                                Gérer →
+                            </Link>
                         </td>
                     </tr>
                 ))}

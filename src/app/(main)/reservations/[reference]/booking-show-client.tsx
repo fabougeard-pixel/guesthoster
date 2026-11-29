@@ -12,6 +12,7 @@ import { Badge, Card, Container } from '@/components/card';
 import { Alert, Field, Textarea } from '@/components/form';
 import { Modal } from '@/components/modal';
 import { PriceBreakdown } from '@/components/price-breakdown';
+import { useAppState } from '@/components/providers';
 import { useActionFeedback } from '@/components/use-action-feedback';
 import {
     cancelBookingAction,
@@ -111,6 +112,7 @@ export function BookingShowClient({
         instructions: string;
     };
 }) {
+    const { user } = useAppState();
     const { applyResult, pushToast, router } = useActionFeedback();
     const [cancelling, setCancelling] = useState(false);
     const [cancelLoading, setCancelLoading] = useState(false);
@@ -334,12 +336,39 @@ export function BookingShowClient({
         <>
             <Container className="grid gap-10 py-10 lg:grid-cols-[1fr_22rem]">
                 <div className="flex flex-col gap-8">
+                    {user?.role === 'admin' && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                            <div className="flex items-center gap-2">
+                                <span>🛡️</span>
+                                <span>
+                                    <strong>Vue administrateur :</strong> Vous visualisez l&apos;aperçu public de cette réservation.
+                                </span>
+                            </div>
+                            <Link
+                                href={`/admin/reservations/${booking.reference}`}
+                                className="font-bold underline hover:text-black dark:hover:text-white"
+                            >
+                                Ouvrir dans l&apos;Administration →
+                            </Link>
+                        </div>
+                    )}
                     <div>
                         <Link
-                            href={isHost ? '/hote/reservations' : '/voyages'}
+                            href={
+                                user?.role === 'admin'
+                                    ? `/admin/reservations/${booking.reference}`
+                                    : isHost
+                                      ? '/hote/reservations'
+                                      : '/voyages'
+                            }
                             className="text-sm font-medium text-zinc-600 hover:underline dark:text-zinc-400"
                         >
-                            ← {isHost ? 'Réservations reçues' : 'Mes voyages'}
+                            ←{' '}
+                            {user?.role === 'admin'
+                                ? 'Retour à la gestion admin'
+                                : isHost
+                                  ? 'Réservations reçues'
+                                  : 'Mes voyages'}
                         </Link>
                         <div className="mt-3 flex flex-wrap items-center gap-3">
                             <h1 className="text-2xl font-semibold">

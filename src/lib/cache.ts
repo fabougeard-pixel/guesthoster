@@ -1,6 +1,7 @@
 import { unstable_cache, updateTag, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import {
+    getPlatformMaintenanceSettings,
     getPlatformPaymentSettings,
     getPlatformRentalSettings,
     getPlatformSeoSettings,
@@ -15,6 +16,7 @@ export const CACHE_TAGS = {
     seoSettings: 'platform-seo-settings',
     rentalSettings: 'platform-rental-settings',
     paymentSettings: 'platform-payment-settings',
+    maintenanceSettings: 'platform-maintenance-settings',
     destinations: 'platform-destinations',
     catalogFilters: 'platform-catalog-filters',
     homepageData: 'platform-homepage-data',
@@ -62,6 +64,17 @@ export const getCachedPlatformPaymentSettings = unstable_cache(
     {
         revalidate: 3600,
         tags: [CACHE_TAGS.paymentSettings],
+    },
+);
+
+export const getCachedPlatformMaintenanceSettings = unstable_cache(
+    async () => {
+        return getPlatformMaintenanceSettings();
+    },
+    ['platform-maintenance-settings'],
+    {
+        revalidate: 3600,
+        tags: [CACHE_TAGS.maintenanceSettings],
     },
 );
 

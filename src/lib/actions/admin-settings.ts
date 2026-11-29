@@ -6,8 +6,10 @@ import type { ActionResult } from '@/lib/actions/types';
 import { resolveAdminAccess } from '@/lib/auth/session';
 import { CACHE_TAGS, invalidateCacheTag } from '@/lib/cache';
 import {
+    MAINTENANCE_SETTINGS_KEY,
     PAYMENT_SETTINGS_KEY,
     SEO_SETTINGS_KEY,
+    type PlatformMaintenanceSettings,
     type PlatformPaymentSettings,
     type PlatformRentalSettings,
     type PlatformSeoSettings,
@@ -200,4 +202,85 @@ export async function updatePlatformSeoSettingsAction(
         },
     };
 }
+
+const maintenanceSettingsSchema = z.object({
+    enabled: z.boolean(),
+    headline: z
+        .string()
+        .trim()
+        .min(3, 'Le titre doit comporter au moins 3 caractères.')
+        .max(120, 'Le titre ne peut pas dépasser 120 caractères.'),
+    message: z
+        .string()
+        .trim()
+        .min(10, 'Le message explicatif doit comporter au moins 10 caractères.')
+        .max(1000, 'Le message ne peut pas dépasser 1000 caractères.'),
+    estimatedEndTime: z.string().nullable().optional(),
+    contactEmail: z
+        .string()
+        .trim()
+        .email('Adresse email de contact invalide.')
+        .nullable()
+        .optional()
+        .or(z.literal('')),
+    allowAdminBypass: z.boolean(),
+    secretBypassKey: z.string().trim().max(60).nullable().optional(),
+});
+
+export async function updatePlatformMaintenanceSettingsAction(
+    input: PlatformMaintenanceSettings,
+): Promise<ActionResult<PlatformMaintenanceSettings>> {
+    const access = await resolveAdminAccess('/admin/maintenance');
+    if (access === 'setup' || access === 'forbidden') {
+        return { ok: false, error: 'Accès réservé aux administrateurs.' };
+    }
+
+    const parsed = maintenanceSettingsSchema.safeParse(input);
+    if (!parsed.success) {
+        return {
+            ok: false,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Paramètres de maintenance invalides.',
+        };
+    }
+
+    const sanitizedData: PlatformMaintenanceSettings = {
+        enabled: parsed.data.enabled,
+        headline: parsed.data.headline,
+        message: parsed.data.message,
+        estimatedEndTime: parsed.data.estimatedEndTime || null,
+        contactEmail: parsed.data.contactEmail || null,
+        allowAdminBypass: parsed.data.allowAdminBypass,
+        secretBypassKey: parsed.data.secretBypassKey || null,
+    };
+
+    const value = JSON.stringify(sanitizedData);
+    await prisma.platformSetting.upsert({
+        where: { key: MAINTENANCE_SETTINGS_KEY },
+        create: {
+            key: MAINTENANCE_SETTINGS_KEY,
+            value,
+            description: 'Configuration du mode maintenance de la plateforme',
+        },
+        update: { value },
+    });
+
+    invalidateCacheTag(CACHE_TAGS.maintenanceSettings);
+    revalidatePath('/admin/maintenance');
+    revalidatePath('/', 'layout');
+    revalidatePath('/maintenance');
+
+    return {
+        ok: true,
+        data: sanitizedData,
+        toast: {
+            type: 'success',
+            message: sanitizedData.enabled
+                ? 'Mode maintenance activé. La plateforme est désormais fermée aux visiteurs publics.'
+                : 'Mode maintenance désactivé. La plateforme est de nouveau accessible au public.',
+        },
+    };
+}
+
 

@@ -383,6 +383,60 @@ export type AdminBooking = {
     transfer_bank_reference?: string | null;
 };
 
+export type AdminBookingDetail = {
+    reference: string;
+    status: BookingStatus;
+    status_label: string;
+    mode_label: string;
+    rental_duration: string;
+    check_in: string;
+    check_out: string;
+    nights: number;
+    guests: number;
+    price_per_night: number;
+    cleaning_fee: number;
+    service_fee: number;
+    total_price: number;
+    host_payout: number;
+    monthly_rent?: number;
+    security_deposit?: number;
+    refunded_amount: number;
+    paid: boolean;
+    paid_at: string | null;
+    payment_method: string | null;
+    transfer_type: 'instant' | 'sepa' | null;
+    transfer_receipt_url: string | null;
+    transfer_bank_reference: string | null;
+    transfer_declared_at: string | null;
+    special_requests: string | null;
+    cancellation_reason: string | null;
+    cancelled_at: string | null;
+    created_at: string | null;
+    property: {
+        id: number;
+        slug: string;
+        title: string;
+        city: string | null;
+        country: string | null;
+        address: string | null;
+        cover_url: string | null;
+        check_in_time: string;
+        check_out_time: string;
+    };
+    guest: {
+        id: number;
+        name: string;
+        email: string;
+    };
+    host: {
+        id: number;
+        name: string;
+        email: string;
+        profession?: string | null;
+        company_name?: string | null;
+    };
+};
+
 export type AdminPropertyReport = {
     id: number;
     property_id: number;

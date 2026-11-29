@@ -198,3 +198,45 @@ export async function getPlatformSeoSettings(): Promise<PlatformSeoSettings> {
     }
 }
 
+export type PlatformMaintenanceSettings = {
+    enabled: boolean;
+    headline: string;
+    message: string;
+    estimatedEndTime: string | null;
+    contactEmail: string | null;
+    allowAdminBypass: boolean;
+    secretBypassKey: string | null;
+};
+
+export const DEFAULT_PLATFORM_MAINTENANCE_SETTINGS: PlatformMaintenanceSettings = {
+    enabled: false,
+    headline: 'Maintenance technique en cours',
+    message:
+        'Notre plateforme fait actuellement l’objet d’une mise à jour technique afin de vous offrir une meilleure expérience. Nous serons de retour très prochainement.',
+    estimatedEndTime: null,
+    contactEmail: 'contact@guesthoster.com',
+    allowAdminBypass: true,
+    secretBypassKey: null,
+};
+
+export const MAINTENANCE_SETTINGS_KEY = 'platform_maintenance_settings';
+
+export async function getPlatformMaintenanceSettings(): Promise<PlatformMaintenanceSettings> {
+    try {
+        const row = await prisma.platformSetting.findUnique({
+            where: { key: MAINTENANCE_SETTINGS_KEY },
+        });
+        if (!row?.value) {
+            return DEFAULT_PLATFORM_MAINTENANCE_SETTINGS;
+        }
+
+        return {
+            ...DEFAULT_PLATFORM_MAINTENANCE_SETTINGS,
+            ...(JSON.parse(row.value) as Partial<PlatformMaintenanceSettings>),
+        };
+    } catch {
+        return DEFAULT_PLATFORM_MAINTENANCE_SETTINGS;
+    }
+}
+
+

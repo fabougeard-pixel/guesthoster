@@ -113,6 +113,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                             href: '/admin/seo',
                             icon: 'globe',
                         },
+                        {
+                            label: 'Mode Maintenance',
+                            href: '/admin/maintenance',
+                            icon: 'shield',
+                        },
                     ],
                 },
             ]}

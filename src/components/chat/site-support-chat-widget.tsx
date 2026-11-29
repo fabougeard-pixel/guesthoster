@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { usePathname } from 'next/navigation';
 import { useAppState } from '@/components/providers';
 import {
     SUPPORT_CATEGORIES,
@@ -27,6 +28,7 @@ function formatMessageTime(iso: string | null) {
 }
 
 export function SiteSupportChatWidget() {
+    const pathname = usePathname();
     const { user } = useAppState();
     const [isOpen, setIsOpen] = useState(false);
     const [activeRef, setActiveRef] = useState<string | null>(() => {
@@ -175,6 +177,10 @@ export function SiteSupportChatWidget() {
         } catch {}
     }
 
+    if (pathname === '/maintenance') {
+        return null;
+    }
+
     return (
         <>
             {/* Bouton Flottant Déclencheur en bas à droite */}
@@ -186,7 +192,7 @@ export function SiteSupportChatWidget() {
                         className="group flex items-center gap-2.5 rounded-full bg-gradient-to-r from-primary-600 to-primary-700 px-4 py-3 text-white shadow-xl ring-4 ring-primary-500/20 transition hover:scale-105 hover:from-primary-700 hover:to-primary-800 active:scale-95"
                         aria-label="Contacter le support client Guest Hoster"
                     >
-                        <div className="relative flex size-7 shrink-0 items-center justify-center rounded-full bg-white/20">
+                        <div className="relative flex size-7 shrink-0 items-center justify-center rounded-full bg-white shadow-xs">
                             {/* Logo Icon */}
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
@@ -194,7 +200,7 @@ export function SiteSupportChatWidget() {
                                 alt="Support"
                                 className="size-4.5 object-contain"
                             />
-                            <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-emerald-400 ring-2 ring-white" />
+                            <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-emerald-500 ring-2 ring-white" />
                         </div>
                         <div className="flex flex-col text-left">
                             <span className="text-xs font-bold leading-tight tracking-wide">
