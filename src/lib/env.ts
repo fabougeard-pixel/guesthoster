@@ -20,11 +20,14 @@ export const env = {
         const raw =
             process.env.NEXT_PUBLIC_APP_URL?.trim() ||
             process.env.APP_URL?.trim() ||
+            process.env.URL?.trim() ||
+            process.env.DEPLOY_PRIME_URL?.trim() ||
             (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
         return raw.replace(/\/+$/, '');
     },
     get isProduction(): boolean {
         return (
+            process.env.CONTEXT === 'production' ||
             process.env.VERCEL_ENV === 'production' ||
             process.env.APP_ENV === 'production' ||
             process.env.NODE_ENV === 'production'
