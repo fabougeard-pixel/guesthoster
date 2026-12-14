@@ -10,9 +10,11 @@ import {
     type SupportCategory,
 } from '@/lib/domain/enums';
 import {
+    getSupportTicketAction,
     sendSupportTicketMessageAction,
     updateSupportTicketStatusAction,
 } from '@/lib/actions/support';
+import { playChatSound, sendChatPushNotification } from '@/lib/chat-notifications';
 import type { SupportTicketDetail, SupportTicketMessage } from '@/types';
 
 function formatMessageTime(iso: string | null) {
@@ -36,10 +38,47 @@ export function AdminSupportTicketClient({
     const [sending, setSending] = useState(false);
     const [isUpdatingStatus, startUpdatingStatus] = useTransition();
     const endRef = useRef<HTMLDivElement>(null);
+    const seenIdsRef = useRef<Set<number>>(new Set(initialTicket.messages.map((m) => m.id)));
 
     useEffect(() => {
         endRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [messages.length]);
+
+    // Polling en direct pour notifier l'admin (son + push) de tout nouveau message client
+    useEffect(() => {
+        if (ticket.status === 'closed') return;
+
+        let isMounted = true;
+        const interval = window.setInterval(() => {
+            void getSupportTicketAction(ticket.reference).then((res) => {
+                if (!isMounted || !res.ok || !res.data) return;
+                const incoming = res.data.ticket.messages.filter(
+                    (m) => !seenIdsRef.current.has(m.id) && m.sender_role === 'user',
+                );
+                for (const m of res.data.ticket.messages) {
+                    seenIdsRef.current.add(m.id);
+                }
+                if (incoming.length > 0) {
+                    const latest = incoming[incoming.length - 1];
+                    playChatSound('incoming_message');
+                    if (typeof document !== 'undefined' && document.hidden) {
+                        sendChatPushNotification({
+                            title: `Nouveau message · ${res.data.ticket.category}`,
+                            body: `${latest.sender_name} : ${latest.body.slice(0, 120)}`,
+                            tag: `admin-ticket-${ticket.reference}-${latest.id}`,
+                        });
+                    }
+                }
+                setTicket(res.data.ticket);
+                setMessages(res.data.ticket.messages);
+            });
+        }, 5000);
+
+        return () => {
+            isMounted = false;
+            window.clearInterval(interval);
+        };
+    }, [ticket.reference, ticket.status]);
 
     async function handleSendMessage(e?: FormEvent) {
         if (e) e.preventDefault();
@@ -57,7 +96,9 @@ export function AdminSupportTicketClient({
         setSending(false);
         const data = res.ok ? res.data : undefined;
         if (data?.message) {
+            seenIdsRef.current.add(data.message.id);
             setMessages((prev) => [...prev, data.message]);
+            playChatSound('outgoing_message');
             if (ticket.status === 'open') {
                 setTicket((prev) => ({ ...prev, status: 'in_progress' }));
             }

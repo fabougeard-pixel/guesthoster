@@ -12,6 +12,11 @@ import {
     sendInquiryMessageAction,
 } from '@/lib/actions/inquiries';
 import { PAYMENT_KEYWORDS_REGEX } from '@/lib/domain/chat';
+import {
+    playChatSound,
+    requestChatPushPermission,
+    sendChatPushNotification,
+} from '@/lib/chat-notifications';
 import type { InquiryMessage, PropertyInquiryDetail } from '@/types';
 
 function formatTime(iso: string | null) {
@@ -51,6 +56,7 @@ export function PropertyInquiryChatDrawer({
     const [isEscalating, setIsEscalating] = useState(false);
     const [isClosing, startClosing] = useTransition();
     const endRef = useRef<HTMLDivElement>(null);
+    const seenIdsRef = useRef<Set<number>>(new Set());
 
     // Initial load
     useEffect(() => {
@@ -66,6 +72,7 @@ export function PropertyInquiryChatDrawer({
             }
             setLoading(false);
             if (res.ok && res.data) {
+                seenIdsRef.current = new Set(res.data.inquiry.messages.map((m) => m.id));
                 setInquiry(res.data.inquiry);
                 setMessages(res.data.inquiry.messages);
             } else {
@@ -87,6 +94,23 @@ export function PropertyInquiryChatDrawer({
         const interval = window.setInterval(() => {
             getOrCreateInquiryAction(propertySlug).then((res) => {
                 if (res.ok && res.data) {
+                    const incoming = res.data.inquiry.messages.filter(
+                        (m) => !seenIdsRef.current.has(m.id) && m.sender_role !== 'guest',
+                    );
+                    for (const m of res.data.inquiry.messages) {
+                        seenIdsRef.current.add(m.id);
+                    }
+                    if (incoming.length > 0) {
+                        const latest = incoming[incoming.length - 1];
+                        playChatSound('incoming_message');
+                        if (typeof document !== 'undefined' && document.hidden) {
+                            sendChatPushNotification({
+                                title: `Nouveau message · ${propertyTitle}`,
+                                body: `${latest.sender_name} : ${latest.body.slice(0, 120)}`,
+                                tag: `inquiry-msg-${res.data.inquiry.reference}-${latest.id}`,
+                            });
+                        }
+                    }
                     setInquiry(res.data.inquiry);
                     setMessages(res.data.inquiry.messages);
                 }
@@ -94,7 +118,7 @@ export function PropertyInquiryChatDrawer({
         }, 5000);
 
         return () => window.clearInterval(interval);
-    }, [open, isViewerAuthenticated, propertySlug, inquiry?.status, inquiry]);
+    }, [open, isViewerAuthenticated, propertySlug, propertyTitle, inquiry?.status, inquiry]);
 
     // Scroll to bottom on new message
     useEffect(() => {
@@ -123,7 +147,13 @@ export function PropertyInquiryChatDrawer({
         setSending(false);
         const data = res.ok ? res.data : undefined;
         if (data?.message) {
+            const wasEmpty = messages.length === 0;
+            seenIdsRef.current.add(data.message.id);
             setMessages((prev) => [...prev, data.message]);
+            playChatSound(wasEmpty ? 'new_chat' : 'outgoing_message');
+            if (wasEmpty) {
+                void requestChatPushPermission();
+            }
         } else {
             setError(!res.ok && res.error ? res.error : 'Erreur lors de l’envoi du message.');
             setBody(textToSend);
@@ -164,8 +194,11 @@ export function PropertyInquiryChatDrawer({
             const res = await escalateInquiryToSupportAction({ reference: inquiry.reference });
             if (res.ok && res.data) {
                 const data = res.data;
+                seenIdsRef.current.add(data.message.id);
                 setInquiry(data.inquiry);
                 setMessages((prev) => [...prev, data.message]);
+                playChatSound('new_chat');
+                void requestChatPushPermission();
             } else {
                 alert(!res.ok && res.error ? res.error : 'Erreur lors du transfert au support client.');
             }

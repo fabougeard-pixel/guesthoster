@@ -984,7 +984,55 @@ export async function notifyInquiryMessage(messageId: number): Promise<void> {
 
     if (!message) return;
 
-    // Éviter le flood : ne pas renvoyer d'e-mail si un message du même expéditeur a été envoyé il y a moins de 10 min et n'est pas encore lu
+    const senderName = message.sender.name;
+    const snippet =
+        message.body.length > 300
+            ? `${message.body.slice(0, 297)}...`
+            : message.body;
+
+    // Si le chat est transmis à l'Admin (logement géré par Admin ou escalade Support) et envoyé par un non-admin :
+    // notifier TOUS les administrateurs par e-mail pour chaque nouveau message (sans délai anti-flood).
+    if (
+        (message.inquiry.isManagedByAdmin || message.inquiry.supportRequested) &&
+        message.senderRole !== 'admin'
+    ) {
+        const admins = await prisma.user.findMany({
+            where: { role: 'admin', suspendedAt: null },
+            select: { id: true, name: true, email: true },
+        });
+        const adminUrl = appUrl(`/admin/messages/${message.inquiry.reference}`);
+        const contextLabel = message.inquiry.supportRequested
+            ? 'Support Client (Logement)'
+            : 'Conciergerie Admin';
+
+        await Promise.all(
+            admins.map((admin) =>
+                dispatchUserNotification({
+                    userId: admin.id,
+                    email: admin.email,
+                    type: 'App\\Notifications\\AdminChatMessageReceived',
+                    inApp: {
+                        title: `Nouveau message Chat · ${message.inquiry.property.title}`,
+                        body: `${senderName} (${contextLabel}) : « ${snippet} »`,
+                        url: adminUrl,
+                    },
+                    mail: {
+                        subject: `[Chat · ${message.inquiry.property.title}] Nouveau message de ${senderName}`,
+                        greeting: `Bonjour ${admin.name},`,
+                        lines: [
+                            `Un nouveau message vient d’être transmis à l’administration dans le chat (${contextLabel}) pour le logement « ${message.inquiry.property.title} » (Réf. ${message.inquiry.reference}).`,
+                            `Expéditeur : ${senderName} (${message.sender.email})`,
+                            `Message : « ${snippet} »`,
+                        ],
+                        actionLabel: 'Répondre dans le chat Admin',
+                        actionUrl: adminUrl,
+                    },
+                }),
+            ),
+        );
+    }
+
+    // Éviter le flood pour l'hôte / voyageur : ne pas renvoyer d'e-mail si un message du même expéditeur a été envoyé il y a moins de 10 min et n'est pas encore lu
     const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
     const recentUnreadSibling = await prisma.propertyInquiryMessage.findFirst({
         where: {
@@ -1001,13 +1049,7 @@ export async function notifyInquiryMessage(messageId: number): Promise<void> {
 
     const isGuestSender = message.senderId === message.inquiry.guestId;
     const recipient = isGuestSender ? message.inquiry.host : message.inquiry.guest;
-    const senderName = message.sender.name;
     const targetUrl = isGuestSender ? appUrl('/hote/messages') : appUrl(`/logements/${message.inquiry.property.slug}`);
-
-    const snippet =
-        message.body.length > 300
-            ? `${message.body.slice(0, 297)}...`
-            : message.body;
 
     await dispatchUserNotification({
         userId: recipient.id,
@@ -1076,6 +1118,63 @@ export async function notifyReportCreated({
             actionUrl: appUrl('/admin/signalements'),
         },
     });
+}
+
+export async function notifyAdminSupportChatMessage({
+    reference,
+    category,
+    senderName,
+    senderEmail,
+    senderPhone,
+    body,
+    isNewChat,
+}: {
+    reference: string;
+    category: string;
+    senderName: string;
+    senderEmail: string;
+    senderPhone?: string | null;
+    body: string;
+    isNewChat: boolean;
+}): Promise<void> {
+    const admins = await prisma.user.findMany({
+        where: { role: 'admin', suspendedAt: null },
+        select: { id: true, name: true, email: true },
+    });
+
+    if (admins.length === 0) return;
+
+    const adminUrl = appUrl(`/admin/messages/${reference}`);
+    const snippet = body.length > 400 ? `${body.slice(0, 397)}...` : body;
+    const subjectPrefix = isNewChat ? 'Nouveau chat initié' : 'Nouveau message';
+
+    await Promise.all(
+        admins.map((admin) =>
+            dispatchUserNotification({
+                userId: admin.id,
+                email: admin.email,
+                type: 'App\\Notifications\\AdminSupportChatMessage',
+                inApp: {
+                    title: `${subjectPrefix} · ${category}`,
+                    body: `${senderName} : « ${snippet} »`,
+                    url: adminUrl,
+                },
+                mail: {
+                    subject: `[Support · ${category}] ${subjectPrefix} de ${senderName} (${reference})`,
+                    greeting: `Bonjour ${admin.name},`,
+                    lines: [
+                        isNewChat
+                            ? `Un client vient d’initier un nouveau chat dans la catégorie « ${category} » (Réf. ${reference}).`
+                            : `Un nouveau message a été envoyé dans le chat « ${category} » (Réf. ${reference}).`,
+                        `Client : ${senderName} (${senderEmail})${senderPhone ? ` · Tél : ${senderPhone}` : ''}`,
+                        `Message : « ${snippet} »`,
+                    ],
+                    actionLabel: 'Répondre au client',
+                    actionUrl: adminUrl,
+                },
+            }),
+        ),
+    );
 }
 
 

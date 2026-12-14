@@ -18,6 +18,12 @@ import {
     updateSupportTicketStatusAction,
     type AdminSupportTicketSummary,
 } from '@/lib/actions/support';
+import {
+    getChatPushPermission,
+    playChatSound,
+    requestChatPushPermission,
+    sendChatPushNotification,
+} from '@/lib/chat-notifications';
 import type { SupportTicketDetail, SupportTicketMessage } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -72,20 +78,78 @@ export function SiteSupportChatWidget() {
     // Message reply state
     const [replyText, setReplyText] = useState('');
     const [isSending, setIsSending] = useState(false);
+    const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+        getChatPushPermission(),
+    );
     const endRef = useRef<HTMLDivElement>(null);
+    const seenMessageIdsRef = useRef<Set<number>>(new Set());
+    const activeRefForSeedRef = useRef<string | null>(null);
+    const seenAdminTicketsRef = useRef<Map<string, string | null>>(new Map());
+    const hasLoadedAdminInboxRef = useRef(false);
+    const isOpenRef = useRef(isOpen);
+    const activeRefRef = useRef(activeRef);
 
-    // Charger les messages du ticket actif
     useEffect(() => {
-        if (!activeRef || !isOpen) return;
+        isOpenRef.current = isOpen;
+    }, [isOpen]);
+
+    useEffect(() => {
+        activeRefRef.current = activeRef;
+    }, [activeRef]);
+
+    async function handleEnablePush() {
+        const perm = await requestChatPushPermission();
+        setPushPermission(perm);
+    }
+
+    // Charger les messages du ticket actif + détecter les nouveaux messages (son + push)
+    useEffect(() => {
+        if (!activeRef) {
+            seenMessageIdsRef.current.clear();
+            activeRefForSeedRef.current = null;
+            return;
+        }
 
         let isMounted = true;
+        const applyTicketMessages = (fetchedTicket: SupportTicketDetail, isInitial: boolean) => {
+            if (activeRefForSeedRef.current !== fetchedTicket.reference) {
+                activeRefForSeedRef.current = fetchedTicket.reference;
+                seenMessageIdsRef.current = new Set(fetchedTicket.messages.map((m) => m.id));
+            } else if (!isInitial) {
+                const incoming = fetchedTicket.messages.filter((m) => {
+                    if (seenMessageIdsRef.current.has(m.id)) return false;
+                    return isAdminUser ? m.sender_role === 'user' : m.sender_role === 'admin';
+                });
+
+                for (const m of fetchedTicket.messages) {
+                    seenMessageIdsRef.current.add(m.id);
+                }
+
+                if (incoming.length > 0) {
+                    const latest = incoming[incoming.length - 1];
+                    playChatSound('incoming_message');
+                    if (!isOpenRef.current || (typeof document !== 'undefined' && document.hidden)) {
+                        sendChatPushNotification({
+                            title: isAdminUser
+                                ? `Nouveau message · ${fetchedTicket.subject || fetchedTicket.category}`
+                                : 'Réponse du Support Guest Hoster',
+                            body: `${latest.sender_name} : ${latest.body.slice(0, 120)}`,
+                            tag: `chat-msg-${fetchedTicket.reference}-${latest.id}`,
+                            onClick: () => setIsOpen(true),
+                        });
+                    }
+                }
+            }
+
+            setTicket(fetchedTicket);
+            setMessages(fetchedTicket.messages);
+        };
+
         void getSupportTicketAction(activeRef).then((res) => {
             if (!isMounted) return;
             if (res.ok && res.data) {
-                setTicket(res.data.ticket);
-                setMessages(res.data.ticket.messages);
+                applyTicketMessages(res.data.ticket, true);
             } else {
-                // Invalide ou introuvable
                 setActiveRef(null);
                 try {
                     window.sessionStorage.removeItem(STORAGE_KEY);
@@ -93,32 +157,77 @@ export function SiteSupportChatWidget() {
             }
         });
 
-        // Polling toutes les 4 secondes pour voir les réponses de l'Admin en direct
+        // Polling en direct (4s ouvert, 8s réduit) pour notifier chaque nouveau message
         const interval = window.setInterval(() => {
-            getSupportTicketAction(activeRef).then((res) => {
+            void getSupportTicketAction(activeRef).then((res) => {
+                if (!isMounted) return;
                 if (res.ok && res.data) {
-                    setTicket(res.data.ticket);
-                    setMessages(res.data.ticket.messages);
+                    applyTicketMessages(res.data.ticket, false);
                 }
             });
-        }, 4000);
+        }, isOpen ? 4000 : 8000);
 
         return () => {
             isMounted = false;
             window.clearInterval(interval);
         };
-    }, [activeRef, isOpen]);
+    }, [activeRef, isOpen, isAdminUser]);
 
-    // Charger la liste des tickets ouverts pour l'Admin
+    // Surveillance temps réel pour l'Admin : détecte chaque nouveau chat initié + nouveaux messages (son + push)
     useEffect(() => {
-        if (!isAdminUser || !isOpen || activeRef) return;
+        if (!isAdminUser) return;
 
         let isMounted = true;
         const load = () => {
             void listAdminSupportTicketsAction().then((res) => {
                 if (!isMounted) return;
                 if (res.ok && res.data) {
-                    setAdminTickets(res.data.tickets);
+                    const fetched = res.data.tickets;
+
+                    if (!hasLoadedAdminInboxRef.current) {
+                        hasLoadedAdminInboxRef.current = true;
+                        const nextMap = new Map<string, string | null>();
+                        for (const t of fetched) {
+                            nextMap.set(t.reference, t.updated_at);
+                        }
+                        seenAdminTicketsRef.current = nextMap;
+                    } else {
+                        for (const t of fetched) {
+                            const prevUpdatedAt = seenAdminTicketsRef.current.get(t.reference);
+                            if (prevUpdatedAt === undefined) {
+                                // Nouveau chat initié par un client
+                                playChatSound('new_chat');
+                                sendChatPushNotification({
+                                    title: `Nouveau chat · ${t.category}`,
+                                    body: `${t.name} : ${t.last_message_preview}`,
+                                    tag: `new-chat-${t.reference}`,
+                                    onClick: () => {
+                                        setActiveRef(t.reference);
+                                        setIsOpen(true);
+                                    },
+                                });
+                            } else if (
+                                prevUpdatedAt !== t.updated_at &&
+                                t.last_sender_role === 'user' &&
+                                activeRefRef.current !== t.reference
+                            ) {
+                                // Nouveau message client sur un autre ticket
+                                playChatSound('incoming_message');
+                                sendChatPushNotification({
+                                    title: `Nouveau message · ${t.category}`,
+                                    body: `${t.name} : ${t.last_message_preview}`,
+                                    tag: `chat-update-${t.reference}-${t.updated_at ?? ''}`,
+                                    onClick: () => {
+                                        setActiveRef(t.reference);
+                                        setIsOpen(true);
+                                    },
+                                });
+                            }
+                            seenAdminTicketsRef.current.set(t.reference, t.updated_at);
+                        }
+                    }
+
+                    setAdminTickets(fetched);
                 }
                 setLoadingAdminTickets(false);
             });
@@ -130,7 +239,7 @@ export function SiteSupportChatWidget() {
             isMounted = false;
             window.clearInterval(interval);
         };
-    }, [isAdminUser, isOpen, activeRef]);
+    }, [isAdminUser]);
 
     // Défiler vers le bas à chaque nouveau message
     useEffect(() => {
@@ -155,10 +264,24 @@ export function SiteSupportChatWidget() {
             const data = res.ok ? res.data : undefined;
             if (data?.ticket) {
                 const newTicket = data.ticket;
+                activeRefForSeedRef.current = newTicket.reference;
+                seenMessageIdsRef.current = new Set(newTicket.messages.map((m) => m.id));
                 setTicket(newTicket);
                 setMessages(newTicket.messages);
                 setActiveRef(newTicket.reference);
                 setInitialMessage('');
+                playChatSound('new_chat');
+                void requestChatPushPermission().then((perm) => {
+                    setPushPermission(perm);
+                    if (perm === 'granted') {
+                        sendChatPushNotification({
+                            title: `Chat initié · ${newTicket.category}`,
+                            body: 'Votre demande a été transmise au support Guest Hoster.',
+                            tag: `chat-started-${newTicket.reference}`,
+                            onClick: () => setIsOpen(true),
+                        });
+                    }
+                });
                 try {
                     window.sessionStorage.setItem(STORAGE_KEY, newTicket.reference);
                 } catch {}
@@ -188,7 +311,9 @@ export function SiteSupportChatWidget() {
 
             const data = res.ok ? res.data : undefined;
             if (data?.message) {
+                seenMessageIdsRef.current.add(data.message.id);
                 setMessages((prev) => [...prev, data.message]);
+                playChatSound('outgoing_message');
             } else {
                 alert(!res.ok && res.error ? res.error : 'Erreur lors de l’envoi.');
                 setReplyText(text);
@@ -244,6 +369,9 @@ export function SiteSupportChatWidget() {
                             if (isAdminUser && !activeRef) {
                                 setLoadingAdminTickets(true);
                             }
+                            if (pushPermission === 'default') {
+                                void handleEnablePush();
+                            }
                             setIsOpen(true);
                         }}
                         className="group flex items-center gap-2.5 rounded-full bg-gradient-to-r from-primary-600 to-primary-700 px-4 py-3 text-white shadow-xl ring-4 ring-primary-500/20 transition hover:scale-105 hover:from-primary-700 hover:to-primary-800 active:scale-95"
@@ -260,8 +388,13 @@ export function SiteSupportChatWidget() {
                             <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-emerald-500 ring-2 ring-white" />
                         </div>
                         <div className="flex flex-col text-left">
-                            <span className="text-xs font-bold leading-tight tracking-wide">
-                                Support Client
+                            <span className="text-xs font-bold leading-tight tracking-wide flex items-center gap-1.5">
+                                <span>Support Client</span>
+                                {isAdminUser && adminTickets.length > 0 && (
+                                    <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-white px-1.5 py-0.2 text-[10px] font-extrabold text-primary-700">
+                                        {adminTickets.length}
+                                    </span>
+                                )}
                             </span>
                             <span className="text-[10px] text-primary-100 font-medium leading-tight">
                                 {isAdminUser ? 'Répondre aux clients' : 'Besoin d’aide ? Écrivez-nous'}
@@ -308,6 +441,17 @@ export function SiteSupportChatWidget() {
                         </div>
 
                         <div className="flex items-center gap-1">
+                            {pushPermission === 'default' && (
+                                <button
+                                    type="button"
+                                    onClick={() => void handleEnablePush()}
+                                    title="Activer les notifications push"
+                                    aria-label="Activer les notifications push"
+                                    className="flex size-7 items-center justify-center rounded-full text-xs text-white/85 hover:bg-white/20 hover:text-white transition"
+                                >
+                                    🔔
+                                </button>
+                            )}
                             {activeRef && (
                                 <button
                                     type="button"

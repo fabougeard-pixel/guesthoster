@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getFreshSessionUser, isAdmin } from '@/lib/auth/session';
 import { SUPPORT_CATEGORIES, type SupportCategory } from '@/lib/domain/enums';
+import { notifyAdminSupportChatMessage } from '@/lib/notifications/service';
 import { prisma } from '@/lib/prisma';
 import type { ActionResult, FieldErrors } from './types';
 import type { SupportTicketDetail, SupportTicketMessage } from '@/types';
@@ -106,6 +107,20 @@ export async function createSupportTicketAction(input: {
 
     revalidatePath('/admin/messages');
     revalidatePath('/admin');
+
+    try {
+        await notifyAdminSupportChatMessage({
+            reference: ticket.reference,
+            category: ticket.category,
+            senderName: name,
+            senderEmail: email,
+            senderPhone: phone || null,
+            body: messageText,
+            isNewChat: true,
+        });
+    } catch (e) {
+        console.warn('[createSupportTicketAction] Failed to send admin email notification:', e);
+    }
 
     const messages: SupportTicketMessage[] = [
         {
@@ -252,6 +267,22 @@ export async function sendSupportTicketMessageAction(input: {
     });
 
     revalidatePath('/admin/messages');
+
+    if (!isUserAdmin) {
+        try {
+            await notifyAdminSupportChatMessage({
+                reference: ticket.reference,
+                category: ticket.category,
+                senderName,
+                senderEmail: ticket.email,
+                senderPhone: ticket.phone,
+                body: trimmed,
+                isNewChat: false,
+            });
+        } catch (e) {
+            console.warn('[sendSupportTicketMessageAction] Failed to send admin email notification:', e);
+        }
+    }
 
     return {
         ok: true,

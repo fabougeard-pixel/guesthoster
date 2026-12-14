@@ -9,6 +9,7 @@ import {
     closeInquiryAndSendRecapAction,
     sendInquiryMessageAction,
 } from '@/lib/actions/inquiries';
+import { playChatSound } from '@/lib/chat-notifications';
 import type { InquiryMessage, PropertyInquiryDetail } from '@/types';
 
 function formatMessageTime(iso: string | null) {
@@ -60,6 +61,7 @@ export function AdminInquiryClient({
         const data = res.ok ? res.data : undefined;
         if (data?.message) {
             setMessages((prev) => [...prev, data.message]);
+            playChatSound('outgoing_message');
         } else {
             alert(!res.ok && res.error ? res.error : 'Erreur lors de l’envoi du message.');
             setBody(textToSend);
