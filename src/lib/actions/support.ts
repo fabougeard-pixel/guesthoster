@@ -71,6 +71,7 @@ export async function createSupportTicketAction(input: {
             email,
             phone: phone || null,
             category,
+            subject: category,
             status: 'open',
             priority: category === 'Paiements' ? 'urgent' : 'normal',
         },
@@ -305,4 +306,68 @@ export async function updateSupportTicketStatusAction(input: {
             message: `Statut du ticket mis à jour : ${input.status}.`,
         },
     };
+}
+
+export interface AdminSupportTicketSummary {
+    reference: string;
+    name: string;
+    email: string;
+    category: SupportCategory;
+    status: 'open' | 'in_progress' | 'resolved' | 'closed';
+    priority: 'normal' | 'urgent';
+    updated_at: string | null;
+    last_message_preview: string;
+    last_sender_role: 'user' | 'admin' | 'system';
+}
+
+export async function listAdminSupportTicketsAction(): Promise<
+    ActionResult<{ tickets: AdminSupportTicketSummary[] }>
+> {
+    const user = await getFreshSessionUser();
+    if (!user || !isAdmin(user)) {
+        return { ok: false, error: 'Accès réservé aux administrateurs.' };
+    }
+
+    const rows = await prisma.supportTicket.findMany({
+        where: {
+            status: { in: ['open', 'in_progress'] },
+        },
+        orderBy: [{ priority: 'desc' }, { updatedAt: 'desc' }],
+        take: 15,
+        select: {
+            reference: true,
+            name: true,
+            email: true,
+            category: true,
+            status: true,
+            priority: true,
+            updatedAt: true,
+            messages: {
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+                select: {
+                    body: true,
+                    senderRole: true,
+                },
+            },
+        },
+    });
+
+    const tickets: AdminSupportTicketSummary[] = rows.map((row) => {
+        const last = row.messages[0];
+        const rawBody = last?.body ?? '';
+        return {
+            reference: row.reference,
+            name: row.name,
+            email: row.email,
+            category: row.category as SupportCategory,
+            status: row.status as AdminSupportTicketSummary['status'],
+            priority: row.priority as AdminSupportTicketSummary['priority'],
+            updated_at: row.updatedAt ? row.updatedAt.toISOString() : null,
+            last_message_preview: rawBody.length > 90 ? `${rawBody.slice(0, 90)}…` : rawBody,
+            last_sender_role: (last?.senderRole as 'user' | 'admin' | 'system') ?? 'user',
+        };
+    });
+
+    return { ok: true, data: { tickets } };
 }

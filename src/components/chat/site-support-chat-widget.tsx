@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAppState } from '@/components/providers';
@@ -12,7 +13,10 @@ import {
 import {
     createSupportTicketAction,
     getSupportTicketAction,
+    listAdminSupportTicketsAction,
     sendSupportTicketMessageAction,
+    updateSupportTicketStatusAction,
+    type AdminSupportTicketSummary,
 } from '@/lib/actions/support';
 import type { SupportTicketDetail, SupportTicketMessage } from '@/types';
 import { cn } from '@/lib/utils';
@@ -30,6 +34,7 @@ function formatMessageTime(iso: string | null) {
 export function SiteSupportChatWidget() {
     const pathname = usePathname();
     const { user } = useAppState();
+    const isAdminUser = user?.role === 'admin';
     const [isOpen, setIsOpen] = useState(false);
     const [activeRef, setActiveRef] = useState<string | null>(() => {
         if (typeof window === 'undefined') return null;
@@ -41,6 +46,9 @@ export function SiteSupportChatWidget() {
     });
     const [ticket, setTicket] = useState<SupportTicketDetail | null>(null);
     const [messages, setMessages] = useState<SupportTicketMessage[]>([]);
+    const [adminTickets, setAdminTickets] = useState<AdminSupportTicketSummary[]>([]);
+    const [loadingAdminTickets, setLoadingAdminTickets] = useState(false);
+    const [isResolving, setIsResolving] = useState(false);
     const loadingTicket = Boolean(
         activeRef && isOpen && (!ticket || ticket.reference !== activeRef),
     );
@@ -100,6 +108,29 @@ export function SiteSupportChatWidget() {
             window.clearInterval(interval);
         };
     }, [activeRef, isOpen]);
+
+    // Charger la liste des tickets ouverts pour l'Admin
+    useEffect(() => {
+        if (!isAdminUser || !isOpen || activeRef) return;
+
+        let isMounted = true;
+        const load = () => {
+            void listAdminSupportTicketsAction().then((res) => {
+                if (!isMounted) return;
+                if (res.ok && res.data) {
+                    setAdminTickets(res.data.tickets);
+                }
+                setLoadingAdminTickets(false);
+            });
+        };
+
+        load();
+        const interval = window.setInterval(load, 10000);
+        return () => {
+            isMounted = false;
+            window.clearInterval(interval);
+        };
+    }, [isAdminUser, isOpen, activeRef]);
 
     // Défiler vers le bas à chaque nouveau message
     useEffect(() => {
@@ -172,12 +203,33 @@ export function SiteSupportChatWidget() {
         setTicket(null);
         setMessages([]);
         setInitialMessage('');
-        try {
-            window.sessionStorage.removeItem(STORAGE_KEY);
-        } catch {}
+        if (!isAdminUser) {
+            try {
+                window.sessionStorage.removeItem(STORAGE_KEY);
+            } catch {}
+        }
     }
 
-    if (pathname === '/maintenance' || pathname.startsWith('/admin')) {
+    async function handleResolveTicket() {
+        if (!activeRef || isResolving) return;
+        setIsResolving(true);
+        try {
+            const res = await updateSupportTicketStatusAction({
+                reference: activeRef,
+                status: 'resolved',
+            });
+            if (res.ok) {
+                setAdminTickets((prev) => prev.filter((t) => t.reference !== activeRef));
+                setActiveRef(null);
+                setTicket(null);
+                setMessages([]);
+            }
+        } finally {
+            setIsResolving(false);
+        }
+    }
+
+    if (pathname === '/maintenance') {
         return null;
     }
 
@@ -188,7 +240,12 @@ export function SiteSupportChatWidget() {
                 {!isOpen && (
                     <button
                         type="button"
-                        onClick={() => setIsOpen(true)}
+                        onClick={() => {
+                            if (isAdminUser && !activeRef) {
+                                setLoadingAdminTickets(true);
+                            }
+                            setIsOpen(true);
+                        }}
                         className="group flex items-center gap-2.5 rounded-full bg-gradient-to-r from-primary-600 to-primary-700 px-4 py-3 text-white shadow-xl ring-4 ring-primary-500/20 transition hover:scale-105 hover:from-primary-700 hover:to-primary-800 active:scale-95"
                         aria-label="Contacter le support client Guest Hoster"
                     >
@@ -207,7 +264,7 @@ export function SiteSupportChatWidget() {
                                 Support Client
                             </span>
                             <span className="text-[10px] text-primary-100 font-medium leading-tight">
-                                Besoin d’aide ? Écrivez-nous
+                                {isAdminUser ? 'Répondre aux clients' : 'Besoin d’aide ? Écrivez-nous'}
                             </span>
                         </div>
                     </button>
@@ -222,7 +279,7 @@ export function SiteSupportChatWidget() {
                     aria-labelledby="support-chat-title"
                     className={cn(
                         'fixed bottom-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm sm:max-w-md max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900 animate-in slide-in-from-bottom-5 duration-200',
-                        activeRef ? 'h-[540px]' : 'h-auto',
+                        activeRef || isAdminUser ? 'h-[500px]' : 'h-auto',
                     )}
                 >
                     {/* Header */}
@@ -255,10 +312,10 @@ export function SiteSupportChatWidget() {
                                 <button
                                     type="button"
                                     onClick={handleNewRequest}
-                                    title="Démarrer une nouvelle demande"
+                                    title={isAdminUser ? 'Retour à la liste des clients' : 'Démarrer une nouvelle demande'}
                                     className="rounded-lg p-1.5 text-xs text-white/80 hover:bg-white/10 hover:text-white transition"
                                 >
-                                    + Nouvelle
+                                    {isAdminUser ? '← Tickets' : '+ Nouvelle'}
                                 </button>
                             )}
                             <button
@@ -272,8 +329,79 @@ export function SiteSupportChatWidget() {
                         </div>
                     </header>
 
-                    {/* Contenu : Soit Formulaire de démarrage catégorisé, soit Discussion en direct */}
-                    {!activeRef ? (
+                    {/* Contenu : Admin (liste clients + réponses) OU Client (formulaire catégorisé + discussion) */}
+                    {!activeRef && isAdminUser ? (
+                        /* Vue Admin : Boîte de réception directe des demandes clients */
+                        <div className="flex-1 flex flex-col justify-between overflow-hidden text-xs">
+                            <div className="flex items-center justify-between border-b border-zinc-100 bg-zinc-50 px-4 py-2 dark:border-zinc-800 dark:bg-zinc-800/50">
+                                <span className="font-semibold text-zinc-700 dark:text-zinc-200">
+                                    Demandes clients en cours ({adminTickets.length})
+                                </span>
+                                <span className="text-[10px] text-zinc-400">Temps réel</span>
+                            </div>
+
+                            <div className="flex-1 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800">
+                                {loadingAdminTickets && adminTickets.length === 0 ? (
+                                    <div className="flex flex-col items-center justify-center py-16 text-zinc-400">
+                                        <div className="size-5 animate-spin rounded-full border-2 border-primary-600 border-t-transparent" />
+                                        <p className="mt-2">Chargement des conversations…</p>
+                                    </div>
+                                ) : adminTickets.length === 0 ? (
+                                    <div className="flex flex-col items-center justify-center px-6 py-16 text-center text-zinc-500 dark:text-zinc-400">
+                                        <span className="text-2xl mb-2">✓</span>
+                                        <p className="font-semibold text-zinc-700 dark:text-zinc-200">
+                                            Aucune demande client en attente
+                                        </p>
+                                        <p className="mt-1 text-[11px]">
+                                            Les nouveaux messages du support apparaîtront automatiquement ici.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    adminTickets.map((item) => (
+                                        <button
+                                            key={item.reference}
+                                            type="button"
+                                            onClick={() => setActiveRef(item.reference)}
+                                            className="flex w-full flex-col gap-1 px-4 py-3 text-left transition hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="flex items-center gap-1.5 font-bold text-primary-900 dark:text-primary-200 truncate">
+                                                    {item.priority === 'urgent' && (
+                                                        <span className="size-2 shrink-0 rounded-full bg-red-500" title="Urgent" />
+                                                    )}
+                                                    <span>{SUPPORT_CATEGORY_ICONS[item.category] || '📁'}</span>
+                                                    <span className="truncate">{item.category}</span>
+                                                </span>
+                                                <span className="shrink-0 text-[10px] text-zinc-400">
+                                                    {formatMessageTime(item.updated_at)}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
+                                                <span className="truncate">{item.name}</span>
+                                                <span className="text-zinc-300 dark:text-zinc-600">·</span>
+                                                <span className="font-mono text-[10px] text-zinc-400">{item.reference}</span>
+                                            </div>
+                                            <p className="line-clamp-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                                {item.last_sender_role === 'admin' ? 'Vous : ' : ''}
+                                                {item.last_message_preview}
+                                            </p>
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+
+                            <footer className="border-t border-zinc-200 bg-zinc-50/80 px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+                                <Link
+                                    href="/admin/messages"
+                                    onClick={() => setIsOpen(false)}
+                                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                                >
+                                    <span>Ouvrir Messages & Support</span>
+                                    <span>→</span>
+                                </Link>
+                            </footer>
+                        </div>
+                    ) : !activeRef ? (
                         /* Vue 1 : Accueil & Catégorisation */
                         <form
                             onSubmit={handleCreateTicket}
@@ -404,14 +532,32 @@ export function SiteSupportChatWidget() {
                         <div className="flex-1 flex flex-col justify-between overflow-hidden">
                             {/* Bannière de la catégorie sélectionnée */}
                             {ticket && (
-                                <div className="flex items-center justify-between border-b border-zinc-100 bg-zinc-50 px-3.5 py-1.5 text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/50 dark:text-zinc-300">
-                                    <span className="flex items-center gap-1 font-semibold text-primary-800 dark:text-primary-300">
-                                        <span>{SUPPORT_CATEGORY_ICONS[ticket.category as SupportCategory] || '📁'}</span>
-                                        <span>{ticket.category}</span>
-                                    </span>
-                                    <span className="font-mono text-[10px] text-zinc-400">
-                                        Réf: {ticket.reference}
-                                    </span>
+                                <div className="flex items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50 px-3.5 py-2 text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/50 dark:text-zinc-300">
+                                    <div className="min-w-0 flex flex-col">
+                                        <span className="flex items-center gap-1 font-bold text-primary-800 dark:text-primary-300 truncate">
+                                            <span>{SUPPORT_CATEGORY_ICONS[ticket.category as SupportCategory] || '📁'}</span>
+                                            <span className="truncate">{ticket.subject || ticket.category}</span>
+                                        </span>
+                                        {isAdminUser && (
+                                            <span className="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
+                                                {ticket.name} ({ticket.email})
+                                            </span>
+                                        )}
+                                    </div>
+                                    {isAdminUser ? (
+                                        <button
+                                            type="button"
+                                            onClick={handleResolveTicket}
+                                            disabled={isResolving}
+                                            className="shrink-0 rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                                        >
+                                            {isResolving ? '…' : 'Résolu ✓'}
+                                        </button>
+                                    ) : (
+                                        <span className="shrink-0 font-mono text-[10px] text-zinc-400">
+                                            Réf: {ticket.reference}
+                                        </span>
+                                    )}
                                 </div>
                             )}
 
@@ -424,14 +570,15 @@ export function SiteSupportChatWidget() {
                                     </div>
                                 ) : (
                                     messages.map((m) => {
-                                        const isUser = m.sender_role === 'user';
+                                        const isUserMsg = m.sender_role === 'user';
+                                        const isMine = isAdminUser ? !isUserMsg : isUserMsg;
                                         return (
                                             <div
                                                 key={m.id}
-                                                className={cn('flex flex-col', isUser ? 'items-end' : 'items-start')}
+                                                className={cn('flex flex-col', isMine ? 'items-end' : 'items-start')}
                                             >
                                                 <div className="mb-1 flex items-center gap-1 text-[10px] font-medium text-zinc-400">
-                                                    {!isUser && (
+                                                    {!isUserMsg && (
                                                         /* eslint-disable-next-line @next/next/no-img-element */
                                                         <img
                                                             src="/images/logos/logo-icon.svg"
@@ -439,12 +586,20 @@ export function SiteSupportChatWidget() {
                                                             className="size-3 object-contain"
                                                         />
                                                     )}
-                                                    <span>{isUser ? 'Vous' : 'Support Guest Hoster'}</span>
+                                                    <span>
+                                                        {isAdminUser
+                                                            ? isUserMsg
+                                                                ? ticket?.name || m.sender_name
+                                                                : 'Vous (Support)'
+                                                            : isUserMsg
+                                                              ? 'Vous'
+                                                              : 'Support Guest Hoster'}
+                                                    </span>
                                                 </div>
                                                 <div
                                                     className={cn(
                                                         'max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed shadow-2xs',
-                                                        isUser
+                                                        isMine
                                                             ? 'bg-primary-600 text-white rounded-br-xs'
                                                             : 'bg-zinc-100 text-zinc-900 rounded-bl-xs border border-zinc-200/80 dark:bg-zinc-800 dark:text-zinc-100 dark:border-zinc-700',
                                                     )}
@@ -468,7 +623,7 @@ export function SiteSupportChatWidget() {
                                         type="text"
                                         value={replyText}
                                         onChange={(e) => setReplyText(e.target.value)}
-                                        placeholder="Votre message..."
+                                        placeholder={isAdminUser ? 'Répondre au client...' : 'Votre message...'}
                                         className="flex-1 rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-primary-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                                     />
                                     <button
