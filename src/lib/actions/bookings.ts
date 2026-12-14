@@ -540,6 +540,65 @@ export async function markAllNotificationsReadAction(): Promise<ActionResult> {
     };
 }
 
+export interface RecentNotificationItem {
+    id: string;
+    title: string;
+    body: string;
+    read: boolean;
+    created_at: string | null;
+}
+
+export async function getRecentNotificationsAction(): Promise<
+    ActionResult<{ items: RecentNotificationItem[]; unreadCount: number }>
+> {
+    const user = await getFreshSessionUser();
+    if (!user) {
+        return { ok: false, error: 'Authentification requise.' };
+    }
+
+    const [unreadCount, rows] = await Promise.all([
+        prisma.notification.count({
+            where: { notifiableId: user.id, readAt: null },
+        }),
+        prisma.notification.findMany({
+            where: { notifiableId: user.id },
+            orderBy: { createdAt: 'desc' },
+            take: 8,
+            select: {
+                id: true,
+                data: true,
+                readAt: true,
+                createdAt: true,
+            },
+        }),
+    ]);
+
+    const items: RecentNotificationItem[] = rows.map((row) => {
+        let title = 'Notification';
+        let body = '';
+        try {
+            const parsed = JSON.parse(row.data) as { title?: unknown; body?: unknown };
+            if (typeof parsed.title === 'string' && parsed.title) {
+                title = parsed.title;
+            }
+            if (typeof parsed.body === 'string') {
+                body = parsed.body;
+            }
+        } catch {
+            // fallback defaults
+        }
+        return {
+            id: row.id,
+            title,
+            body,
+            read: row.readAt !== null,
+            created_at: row.createdAt ? row.createdAt.toISOString() : null,
+        };
+    });
+
+    return { ok: true, data: { items, unreadCount } };
+}
+
 export async function submitTransferProofAction(
     formData: FormData,
 ): Promise<
