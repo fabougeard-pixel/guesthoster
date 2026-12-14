@@ -177,7 +177,7 @@ export function SiteSupportChatWidget() {
         } catch {}
     }
 
-    if (pathname === '/maintenance') {
+    if (pathname === '/maintenance' || pathname.startsWith('/admin')) {
         return null;
     }
 
@@ -220,17 +220,20 @@ export function SiteSupportChatWidget() {
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="support-chat-title"
-                    className="fixed bottom-4 right-4 z-50 flex h-[580px] w-full max-w-sm sm:max-w-md flex-col overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900 animate-in slide-in-from-bottom-5 duration-200"
+                    className={cn(
+                        'fixed bottom-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm sm:max-w-md max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900 animate-in slide-in-from-bottom-5 duration-200',
+                        activeRef ? 'h-[540px]' : 'h-auto',
+                    )}
                 >
                     {/* Header */}
-                    <header className="flex items-center justify-between border-b border-zinc-100 bg-gradient-to-r from-primary-600 via-primary-700 to-purple-800 px-4 py-3.5 text-white">
-                        <div className="flex items-center gap-3">
-                            <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white p-1 ring-2 ring-white/30 shadow-xs">
+                    <header className="flex shrink-0 items-center justify-between border-b border-zinc-100 bg-gradient-to-r from-primary-600 via-primary-700 to-purple-800 px-4 py-2.5 text-white">
+                        <div className="flex items-center gap-2.5">
+                            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white p-1 ring-2 ring-white/30 shadow-xs">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img
                                     src="/images/logos/logo-icon.svg"
                                     alt="Guest Hoster"
-                                    className="size-6 object-contain"
+                                    className="size-5 object-contain"
                                 />
                             </div>
                             <div>
@@ -274,20 +277,20 @@ export function SiteSupportChatWidget() {
                         /* Vue 1 : Accueil & Catégorisation */
                         <form
                             onSubmit={handleCreateTicket}
-                            className="flex-1 flex flex-col justify-between overflow-y-auto p-4 gap-4 text-xs"
+                            className="flex flex-col overflow-y-auto p-3.5 gap-2.5 text-xs"
                         >
-                            <div className="space-y-4">
-                                <div className="space-y-1">
+                            <div className="space-y-2.5">
+                                <div className="space-y-0.5">
                                     <h4 className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
                                         Comment pouvons-nous vous aider ?
                                     </h4>
-                                    <p className="text-zinc-500 dark:text-zinc-400 text-[11px]">
-                                        Sélectionnez la catégorie de votre demande pour être orienté vers le conseiller dédié :
+                                    <p className="text-zinc-500 dark:text-zinc-400 text-[11px] leading-snug">
+                                        Sélectionnez une catégorie pour être orienté vers le conseiller dédié :
                                     </p>
                                 </div>
 
                                 {/* Grille des 4 Catégories */}
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-2 gap-1.5">
                                     {SUPPORT_CATEGORIES.map((cat) => {
                                         const isSelected = selectedCategory === cat;
                                         return (
@@ -296,21 +299,21 @@ export function SiteSupportChatWidget() {
                                                 key={cat}
                                                 onClick={() => setSelectedCategory(cat)}
                                                 className={cn(
-                                                    'flex flex-col items-start p-2.5 rounded-2xl border text-left transition relative',
+                                                    'flex flex-col items-start p-2 rounded-xl border text-left transition relative',
                                                     isSelected
                                                         ? 'border-primary-600 bg-primary-50/80 ring-2 ring-primary-500/20 text-primary-950 dark:bg-primary-950/40 dark:border-primary-500 dark:text-primary-100'
                                                         : 'border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100/80 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-200 dark:hover:bg-zinc-800',
                                                 )}
                                             >
-                                                <div className="flex items-center gap-1.5 mb-1">
-                                                    <span className="text-base">{SUPPORT_CATEGORY_ICONS[cat]}</span>
-                                                    <span className="font-bold text-xs leading-tight">{cat}</span>
+                                                <div className="flex items-center gap-1.5 mb-0.5 pr-4">
+                                                    <span className="text-sm">{SUPPORT_CATEGORY_ICONS[cat]}</span>
+                                                    <span className="font-bold text-[11px] leading-tight">{cat}</span>
                                                 </div>
-                                                <span className="text-[10px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-snug">
+                                                <span className="text-[10px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-tight">
                                                     {SUPPORT_CATEGORY_DESCRIPTIONS[cat]}
                                                 </span>
                                                 {isSelected && (
-                                                    <span className="absolute top-2 right-2 text-primary-600 dark:text-primary-400 text-xs font-bold">
+                                                    <span className="absolute top-1.5 right-2 text-primary-600 dark:text-primary-400 text-[11px] font-bold">
                                                         ✓
                                                     </span>
                                                 )}
@@ -321,7 +324,7 @@ export function SiteSupportChatWidget() {
 
                                 {/* Coordonnées si non connecté */}
                                 {!user && (
-                                    <div className="space-y-2 pt-1 border-t border-zinc-100 dark:border-zinc-800">
+                                    <div className="space-y-1.5 pt-1.5 border-t border-zinc-100 dark:border-zinc-800">
                                         <div className="grid grid-cols-2 gap-2">
                                             <div>
                                                 <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-0.5">
@@ -352,7 +355,7 @@ export function SiteSupportChatWidget() {
                                         </div>
                                         <div>
                                             <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-0.5">
-                                                Numéro de téléphone (optionnel)
+                                                Téléphone (optionnel)
                                             </label>
                                             <input
                                                 type="tel"
@@ -367,16 +370,16 @@ export function SiteSupportChatWidget() {
 
                                 {/* Saisie du message */}
                                 <div>
-                                    <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                                    <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-0.5">
                                         Votre message *
                                     </label>
                                     <textarea
                                         required
-                                        rows={3}
+                                        rows={2}
                                         value={initialMessage}
                                         onChange={(e) => setInitialMessage(e.target.value)}
                                         placeholder={`Détaillez votre question concernant « ${selectedCategory} »...`}
-                                        className="w-full resize-none rounded-2xl border border-zinc-200 p-2.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-primary-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                                        className="w-full resize-none rounded-xl border border-zinc-200 p-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-primary-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                                     />
                                     {formErrors.message && (
                                         <p className="mt-1 text-[11px] text-red-600 dark:text-red-400">{formErrors.message}</p>
@@ -390,7 +393,7 @@ export function SiteSupportChatWidget() {
                             <button
                                 type="submit"
                                 disabled={isCreating || !initialMessage.trim()}
-                                className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-primary-600 px-4 py-2.5 text-xs font-bold text-white shadow-md transition hover:bg-primary-700 active:scale-98 disabled:opacity-60"
+                                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary-600 px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-primary-700 active:scale-98 disabled:opacity-60"
                             >
                                 <span>💬</span>
                                 <span>{isCreating ? 'Connexion au support…' : 'Démarrer la discussion'}</span>
