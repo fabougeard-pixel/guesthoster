@@ -579,15 +579,15 @@ export function VisitBookingModal({
             role="dialog"
             aria-modal="true"
             aria-labelledby="visit-modal-title"
-            className="animate-in fade-in fixed inset-0 z-[99999] flex items-center justify-center overflow-y-auto bg-zinc-950/80 p-4 backdrop-blur-md duration-200 sm:p-6"
+            className="animate-in fade-in fixed inset-0 z-[99999] flex items-center justify-center overflow-y-auto bg-zinc-950/80 p-3 backdrop-blur-md duration-200 sm:p-4"
         >
-            <div className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl border border-zinc-200 bg-white p-6 shadow-2xl transition sm:p-8 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="relative w-full max-w-2xl sm:max-w-3xl max-h-[95vh] overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl transition sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
                 {/* Close button */}
                 <button
                     type="button"
                     onClick={handleCloseModal}
                     disabled={isSubmitting || isPaying}
-                    className="absolute top-5 right-5 z-10 flex size-9 items-center justify-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                    className="absolute top-3.5 right-3.5 z-10 flex size-8 items-center justify-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                     aria-label="Fermer la fenêtre"
                 >
                     <svg viewBox="0 0 20 20" fill="currentColor" className="size-5" aria-hidden="true">
@@ -1167,23 +1167,23 @@ export function VisitBookingModal({
                 {/* STEP 1 : FORMULAIRE DE PRISE DE RENDEZ-VOUS ET COORDONNÉES             */}
                 {/* ===================================================================== */}
                 {step === 'form' && (
-                    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-                        <header className="flex flex-col gap-1 pr-8">
-                            <div className="flex items-center gap-2">
+                    <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+                        <header className="flex flex-col gap-0.5 pr-8">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h2 id="visit-modal-title" className="text-lg font-bold text-zinc-900 sm:text-xl dark:text-zinc-100">
+                                    Louer ce bien dès aujourd&apos;hui
+                                </h2>
                                 <Badge tone="secondary">
                                     Location classique · Min. {formatLeaseDuration(property.min_lease_months)}
                                 </Badge>
                             </div>
-                            <h2 id="visit-modal-title" className="text-xl font-bold text-zinc-900 sm:text-2xl dark:text-zinc-100">
-                                Louer ce bien dès aujourd&apos;hui
-                            </h2>
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                            <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
                                 {property.title} · {property.city}, {property.country}
                             </p>
                         </header>
 
                         {errorMsg && (
-                            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
                                 {errorMsg}
                             </div>
                         )}
@@ -1199,7 +1199,7 @@ export function VisitBookingModal({
                             />
                         )}
 
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-2.5 sm:grid-cols-2">
                             {/* Date d'entrée souhaitée */}
                             <div>
                                 <Label htmlFor="entry_date">Date d&apos;entrée souhaitée *</Label>
@@ -1210,13 +1210,18 @@ export function VisitBookingModal({
                                     value={entryDate}
                                     onChange={(e) => setEntryDate(e.target.value)}
                                     required
-                                    className="mt-1 flex h-10 w-full rounded-xl border border-zinc-300 bg-white px-3 text-sm text-zinc-900 transition hover:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                                    className="mt-1 flex h-9 w-full rounded-xl border border-zinc-300 bg-white px-3 text-sm text-zinc-900 transition hover:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                                 />
                             </div>
 
                             {/* Date visite disponible */}
                             <div>
-                                <Label htmlFor="visit_date">Date visite disponible *</Label>
+                                <div className="flex items-baseline justify-between gap-2">
+                                    <Label htmlFor="visit_date">Date visite disponible *</Label>
+                                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                                        Dès le {formatDate(minVisitDate)} (+3j)
+                                    </span>
+                                </div>
                                 <input
                                     id="visit_date"
                                     type="date"
@@ -1229,26 +1234,23 @@ export function VisitBookingModal({
                                         }
                                     }}
                                     required
-                                    className="mt-1 flex h-10 w-full rounded-xl border border-zinc-300 bg-white px-3 text-sm text-zinc-900 transition hover:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                                    className="mt-1 flex h-9 w-full rounded-xl border border-zinc-300 bg-white px-3 text-sm text-zinc-900 transition hover:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                                 />
-                                <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                                    Disponible à partir du {formatDate(minVisitDate)} (+3 jours de préavis).
-                                </p>
                             </div>
 
                             {/* Créneau horaire : affiché uniquement après sélection de la date de visite souhaitée */}
                             {visitDate ? (
-                                <div className="sm:col-span-2 rounded-2xl border border-primary-200/80 bg-primary-50/40 p-4 dark:border-primary-900/60 dark:bg-primary-950/20">
-                                    <Label htmlFor="time_slot" className="font-semibold text-zinc-900 dark:text-zinc-100">
+                                <div className="sm:col-span-2 rounded-xl border border-primary-200/80 bg-primary-50/40 px-3 py-2.5 dark:border-primary-900/60 dark:bg-primary-950/20">
+                                    <Label htmlFor="time_slot" className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                                         Créneau horaire disponible pour le {formatDate(visitDate)} *
                                     </Label>
-                                    <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+                                    <div className="mt-1.5 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                                         {TIME_SLOTS.map((slot) => (
                                             <button
                                                 key={slot}
                                                 type="button"
                                                 onClick={() => setTimeSlot(slot)}
-                                                className={`rounded-xl border py-2 text-xs font-semibold transition ${
+                                                className={`rounded-lg border py-1.5 text-xs font-semibold transition ${
                                                     timeSlot === slot
                                                         ? 'border-primary-500 bg-primary-600 text-white shadow-xs ring-2 ring-primary-500/20'
                                                         : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
@@ -1260,18 +1262,18 @@ export function VisitBookingModal({
                                     </div>
                                 </div>
                             ) : (
-                                <div className="sm:col-span-2 rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 p-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
-                                    ⏰ Sélectionnez une <strong>Date visite disponible</strong> ci-dessus pour afficher et choisir vos créneaux horaires.
+                                <div className="sm:col-span-2 rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 px-3 py-2 text-center text-[11px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
+                                    ⏰ Sélectionnez une <strong>Date visite disponible</strong> ci-dessus pour choisir votre créneau horaire.
                                 </div>
                             )}
                         </div>
 
                         {/* Coordonnées du candidat */}
-                        <div className="rounded-2xl border border-zinc-200 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-850/40">
-                            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        <div className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-3 dark:border-zinc-800 dark:bg-zinc-850/40">
+                            <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                                 Vos coordonnées pour le rendez-vous
                             </h3>
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="grid gap-2.5 sm:grid-cols-2">
                                 <Field label="Nom complet *" htmlFor="candidate_name">
                                     <Input
                                         id="candidate_name"
@@ -1280,6 +1282,7 @@ export function VisitBookingModal({
                                         placeholder="Ex. Thomas Laurent"
                                         value={name}
                                         onChange={(e) => setName(e.target.value)}
+                                        className="h-9"
                                     />
                                 </Field>
                                 <Field label="Adresse e-mail *" htmlFor="candidate_email">
@@ -1290,6 +1293,7 @@ export function VisitBookingModal({
                                         placeholder="thomas@example.com"
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
+                                        className="h-9"
                                     />
                                 </Field>
                                 <Field label="Téléphone" htmlFor="candidate_phone">
@@ -1299,6 +1303,7 @@ export function VisitBookingModal({
                                         placeholder="06 12 34 56 78"
                                         value={phone}
                                         onChange={(e) => setPhone(e.target.value)}
+                                        className="h-9"
                                     />
                                 </Field>
                                 <Field label="Situation professionnelle" htmlFor="candidate_situation">
@@ -1306,6 +1311,7 @@ export function VisitBookingModal({
                                         id="candidate_situation"
                                         value={situation}
                                         onChange={(e) => setSituation(e.target.value)}
+                                        className="h-9"
                                     >
                                         {CANDIDATE_SITUATIONS.map((sit) => (
                                             <option key={sit} value={sit}>
@@ -1316,45 +1322,45 @@ export function VisitBookingModal({
                                 </Field>
                             </div>
 
-                            <div className="mt-3">
+                            <div className="mt-2.5">
                                 <Field
                                     label="Précisions pour la visite (facultatif)"
                                     htmlFor="candidate_notes"
-                                    hint="Date d’emménagement souhaitée, questions ou profil du garant."
                                 >
                                     <Textarea
                                         id="candidate_notes"
-                                        rows={2}
-                                        placeholder="Bonjour, je souhaiterais visiter ce bien en vue d'un bail d'habitation pour le mois prochain..."
+                                        rows={1}
+                                        placeholder="Date d'emménagement souhaitée, questions ou profil du garant..."
                                         value={notes}
                                         onChange={(e) => setNotes(e.target.value)}
+                                        className="min-h-[38px] py-2"
                                     />
                                 </Field>
                             </div>
                         </div>
 
                         {/* Modalités financières - Caution à payer */}
-                        {visitFee > 0 ? (
-                            <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-900/60 dark:bg-amber-950/20">
-                                <div className="flex items-baseline justify-between">
+                        {visitFee > 0 && (
+                            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900/60 dark:bg-amber-950/20">
+                                <div className="flex items-baseline justify-between gap-3">
                                     <div>
-                                        <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                                        <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                                             Caution à payer pour intégrer le logement
                                         </h4>
-                                        <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-                                            Le versement de la caution permet de bloquer la disponibilité de ce bien et de bénéficier d’un accès privilégié à celui-ci, sous réserve de la présentation d’un dossier complet.
+                                        <p className="mt-0.5 text-[11px] leading-snug text-zinc-600 dark:text-zinc-400">
+                                            Le versement de la caution bloque la disponibilité de ce bien et offre un accès privilégié, sous réserve d’un dossier complet.
                                         </p>
                                     </div>
-                                    <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                                    <span className="shrink-0 text-base font-bold text-zinc-900 dark:text-zinc-100">
                                         {formatPrice(visitFee)}
                                     </span>
                                 </div>
 
-                                <div className="mt-3 border-t border-amber-200/80 pt-3 dark:border-amber-900/60">
-                                    <Label>Mode de règlement préféré pour le checkout</Label>
-                                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                                <div className="mt-2 border-t border-amber-200/80 pt-2 dark:border-amber-900/60">
+                                    <Label className="text-xs">Mode de règlement préféré</Label>
+                                    <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
                                         {enabledMethods.includes('card') && (
-                                            <label className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-xs font-semibold transition ${paymentMethod === 'card'
+                                            <label className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${paymentMethod === 'card'
                                                     ? 'border-primary-500 bg-white text-zinc-900 shadow-xs dark:bg-zinc-900 dark:text-zinc-100'
                                                     : 'border-zinc-200 bg-zinc-50/50 text-zinc-600 hover:bg-white dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300'
                                                 }`}>
@@ -1370,7 +1376,7 @@ export function VisitBookingModal({
                                         )}
 
                                         {enabledMethods.includes('paypal') && (
-                                            <label className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-xs font-semibold transition ${paymentMethod === 'paypal'
+                                            <label className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${paymentMethod === 'paypal'
                                                     ? 'border-primary-500 bg-white text-zinc-900 shadow-xs dark:bg-zinc-900 dark:text-zinc-100'
                                                     : 'border-zinc-200 bg-zinc-50/50 text-zinc-600 hover:bg-white dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300'
                                                 }`}>
@@ -1386,7 +1392,7 @@ export function VisitBookingModal({
                                         )}
 
                                         {enabledMethods.includes('bank_transfer') && (
-                                            <label className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-xs font-semibold transition ${paymentMethod === 'bank_transfer'
+                                            <label className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${paymentMethod === 'bank_transfer'
                                                     ? 'border-primary-500 bg-white text-zinc-900 shadow-xs dark:bg-zinc-900 dark:text-zinc-100'
                                                     : 'border-zinc-200 bg-zinc-50/50 text-zinc-600 hover:bg-white dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300'
                                                 }`}>
@@ -1403,16 +1409,9 @@ export function VisitBookingModal({
                                     </div>
                                 </div>
                             </div>
-                        ) : (
-                            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
-                                <span>✓</span>
-                                <span>
-                                    <strong>Réservation sans frais :</strong> aucun versement de caution requis pour ce bien.
-                                </span>
-                            </div>
                         )}
 
-                        <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-end">
+                        <div className="flex flex-col gap-2 pt-0.5 sm:flex-row sm:items-center sm:justify-end">
                             <Button
                                 type="button"
                                 variant="outline"
