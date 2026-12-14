@@ -7,6 +7,7 @@ import { useAppState } from '@/components/providers';
 import {
     getRecentNotificationsAction,
     markAllNotificationsReadAction,
+    markNotificationReadAction,
     type RecentNotificationItem,
 } from '@/lib/actions/bookings';
 import { cn } from '@/lib/utils';
@@ -78,10 +79,18 @@ export function NotificationsLink() {
         startMarkingAll(async () => {
             const res = await markAllNotificationsReadAction();
             if (res.ok) {
-                setItems((prev) => prev.map((n) => ({ ...n, read: true })));
+                setItems([]);
                 setLocalUnread(0);
                 router.refresh();
             }
+        });
+    }
+
+    function handleDismissOne(id: string) {
+        setItems((prev) => prev.filter((n) => n.id !== id));
+        setLocalUnread((prev) => Math.max(0, (prev ?? badgeCount) - 1));
+        void markNotificationReadAction(id).then(() => {
+            router.refresh();
         });
     }
 
@@ -166,38 +175,49 @@ export function NotificationsLink() {
                             </div>
                         ) : (
                             items.map((item) => (
-                                <a
+                                <div
                                     key={item.id}
-                                    href={`/notifications/${item.id}`}
-                                    onClick={() => setIsOpen(false)}
-                                    className={cn(
-                                        'flex items-start gap-2.5 px-4 py-3 text-left transition hover:bg-zinc-50 dark:hover:bg-zinc-800/60',
-                                        !item.read && 'bg-primary-50/40 dark:bg-primary-950/15',
-                                    )}
+                                    className="flex items-start gap-2 bg-primary-50/40 px-4 py-3 transition hover:bg-zinc-50 dark:bg-primary-950/15 dark:hover:bg-zinc-800/60"
                                 >
-                                    <span
-                                        className={cn(
-                                            'mt-1.5 size-2 shrink-0 rounded-full',
-                                            item.read ? 'bg-transparent' : 'bg-primary-600',
-                                        )}
-                                        aria-hidden="true"
-                                    />
-                                    <div className="min-w-0 flex-1">
-                                        <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                                            {item.title}
-                                        </p>
-                                        {item.body && (
-                                            <p className="mt-0.5 line-clamp-2 text-xs text-zinc-600 dark:text-zinc-400">
-                                                {item.body}
+                                    <a
+                                        href={`/notifications/${item.id}`}
+                                        onClick={() => {
+                                            setItems((prev) => prev.filter((n) => n.id !== item.id));
+                                            setLocalUnread((prev) => Math.max(0, (prev ?? badgeCount) - 1));
+                                            setIsOpen(false);
+                                        }}
+                                        className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                                    >
+                                        <span
+                                            className="mt-1.5 size-2 shrink-0 rounded-full bg-primary-600"
+                                            aria-hidden="true"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                                                {item.title}
                                             </p>
-                                        )}
-                                        {item.created_at && (
-                                            <p className="mt-1 text-[10px] text-zinc-400">
-                                                {formatNotifDate(item.created_at)}
-                                            </p>
-                                        )}
-                                    </div>
-                                </a>
+                                            {item.body && (
+                                                <p className="mt-0.5 line-clamp-2 text-xs text-zinc-600 dark:text-zinc-400">
+                                                    {item.body}
+                                                </p>
+                                            )}
+                                            {item.created_at && (
+                                                <p className="mt-1 text-[10px] text-zinc-400">
+                                                    {formatNotifDate(item.created_at)}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </a>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDismissOne(item.id)}
+                                        title="Marquer comme lue"
+                                        aria-label="Marquer comme lue"
+                                        className="shrink-0 rounded-md p-1 text-[11px] text-zinc-400 transition hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
                             ))
                         )}
                     </div>

@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import { AdminLayout } from '@/components/layouts/admin-layout';
+import { HostLayout } from '@/components/layouts/host-layout';
+import { SectionLayout } from '@/components/section-nav';
 import { requireAuthenticatedUser } from '@/lib/auth/session';
 import { buildPaginated } from '@/lib/domain/properties';
 import { prisma } from '@/lib/prisma';
@@ -48,7 +51,8 @@ export default async function NotificationsPage({
             : 1;
     const perPage = 20;
 
-    const where = { notifiableId: user.id };
+    // Seules les notifications non lues sont affichées : dès qu'une notification est lue, elle disparaît.
+    const where = { notifiableId: user.id, readAt: null };
     const [total, rows] = await Promise.all([
         prisma.notification.count({ where }),
         prisma.notification.findMany({
@@ -56,6 +60,12 @@ export default async function NotificationsPage({
             orderBy: { createdAt: 'desc' },
             skip: (page - 1) * perPage,
             take: perPage,
+            select: {
+                id: true,
+                data: true,
+                readAt: true,
+                createdAt: true,
+            },
         }),
     ]);
 
@@ -78,6 +88,57 @@ export default async function NotificationsPage({
         '/notifications',
     );
 
-    return <NotificationsClient notifications={notifications} />;
-}
+    const content = <NotificationsClient notifications={notifications} />;
 
+    if (user.role === 'admin') {
+        return <AdminLayout>{content}</AdminLayout>;
+    }
+
+    if (user.role === 'host') {
+        return <HostLayout>{content}</HostLayout>;
+    }
+
+    return (
+        <SectionLayout
+            title="Mon espace"
+            subtitle="Vos séjours, messages & notifications"
+            workspace="settings"
+            sections={[
+                {
+                    heading: 'Mon compte',
+                    links: [
+                        {
+                            label: 'Notifications',
+                            href: '/notifications',
+                            exact: true,
+                            icon: 'shield',
+                            badge: total > 0 ? total : undefined,
+                        },
+                        {
+                            label: 'Mes réservations',
+                            href: '/reservations',
+                            icon: 'calendar',
+                        },
+                        {
+                            label: 'Mes messages',
+                            href: '/messages',
+                            icon: 'message',
+                        },
+                        {
+                            label: 'Mes favoris',
+                            href: '/favoris',
+                            icon: 'home',
+                        },
+                        {
+                            label: 'Paramètres',
+                            href: '/settings/profile',
+                            icon: 'settings',
+                        },
+                    ],
+                },
+            ]}
+        >
+            {content}
+        </SectionLayout>
+    );
+}

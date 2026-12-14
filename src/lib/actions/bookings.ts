@@ -548,6 +548,25 @@ export interface RecentNotificationItem {
     created_at: string | null;
 }
 
+export async function markNotificationReadAction(id: string): Promise<ActionResult> {
+    const user = await getFreshSessionUser();
+    if (!user) {
+        return { ok: false, error: 'Authentification requise.' };
+    }
+
+    await prisma.notification.updateMany({
+        where: {
+            id,
+            notifiableId: user.id,
+            readAt: null,
+        },
+        data: { readAt: new Date() },
+    });
+
+    revalidatePath('/notifications');
+    return { ok: true };
+}
+
 export async function getRecentNotificationsAction(): Promise<
     ActionResult<{ items: RecentNotificationItem[]; unreadCount: number }>
 > {
@@ -556,12 +575,11 @@ export async function getRecentNotificationsAction(): Promise<
         return { ok: false, error: 'Authentification requise.' };
     }
 
+    const where = { notifiableId: user.id, readAt: null };
     const [unreadCount, rows] = await Promise.all([
-        prisma.notification.count({
-            where: { notifiableId: user.id, readAt: null },
-        }),
+        prisma.notification.count({ where }),
         prisma.notification.findMany({
-            where: { notifiableId: user.id },
+            where,
             orderBy: { createdAt: 'desc' },
             take: 8,
             select: {
